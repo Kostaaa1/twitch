@@ -49,10 +49,7 @@ func open(dir, fname, ext string) (*os.File, error) {
 		ext = "." + ext
 	}
 
-	flag := os.O_WRONLY | os.O_CREATE | os.O_EXCL
-	var mode os.FileMode = 0644
 	count := 0
-
 	fname, _ = strings.CutSuffix(fname, filepath.Ext(fname))
 
 	for {
@@ -63,7 +60,7 @@ func open(dir, fname, ext string) (*os.File, error) {
 			checkname = filepath.Join(dir, fname+ext)
 		}
 
-		f, err := os.OpenFile(checkname, flag, mode)
+		f, err := os.OpenFile(checkname, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 		if err != nil {
 			if os.IsExist(err) {
 				count++
@@ -90,18 +87,12 @@ func Open(dir, fname, ext string) (*os.File, error) {
 	return open(dir, fname, ext)
 }
 
-// type TemplateData struct {
-// 	Channel string
-// 	Clipper string // clips only
-// 	Name    string // title
-// 	ID      string // VOD id or clip slug
-// 	Quality string
-// 	Date    time.Time // created at (VOD/clip) or start time (stream)
-// }
-
 func ParsePath(pathname string, forceDir bool) error {
 	if pathname == "" {
 		return PathError{Path: "", Err: errors.New("path is not provided")}
+	}
+	if filepath.Ext(pathname) != "" {
+		return PathError{Path: "", Err: errors.New("provided path must be dir")}
 	}
 
 	stat, err := os.Stat(pathname)
@@ -118,47 +109,3 @@ func ParsePath(pathname string, forceDir bool) error {
 
 	return nil
 }
-
-// type PathParts struct {
-// 	Dir  string
-// 	Name string
-// 	Ext  string
-// }
-
-// func ParsePath(pathname string) (*PathParts, error) {
-// 	if pathname == "" {
-// 		return nil, PathError{Path: "", Err: errors.New("pathname is not provided")}
-// 	}
-
-// 	pp := new(PathParts)
-
-// 	stat, err := os.Stat(pathname)
-// 	if os.IsNotExist(err) {
-// 		dir, filename := filepath.Split(pathname)
-// 		if _, err := os.Stat(dir); err != nil {
-// 			if os.IsNotExist(err) {
-// 				return nil, PathError{Path: dir, Err: errors.New("dir does not exist")}
-// 			}
-// 			return nil, PathError{Path: dir, Err: err}
-// 		}
-// 		pp.Dir = dir
-// 		pp.Name = filename
-// 		return pp, nil
-// 	}
-
-// 	if err != nil {
-// 		return nil, err
-// 	}
-
-// 	if stat.IsDir() {
-// 		pp.Name = ""
-// 		pp.Dir = pathname
-// 		return pp, nil
-// 	}
-
-// 	dir, file := filepath.Split(pathname)
-// 	pp.Dir = dir
-// 	pp.Name = file
-
-// 	return pp, nil
-// }

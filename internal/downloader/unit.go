@@ -77,53 +77,56 @@ func discoverUnitType(input string) MediaType {
 	return TypeLivestream
 }
 
-var templateFields = map[string]string{
-	"{channel}": "",
-	"{name}":    "",
-	"{id}":      "",
-	"{quality}": "",
-	"{date}":    "",
+const filenameTemplateSeparator string = "_"
+
+func (u *Unit) parseTemplate(p string) string {
+	switch p {
+	case "{channel}":
+		return u.metadata.Channel
+	case "{name}":
+		return u.metadata.Name
+	case "{id}":
+		return u.metadata.ID
+	case "{quality}":
+		return u.metadata.Quality
+	case "{date}":
+		return u.metadata.Date.Format("2006-01-02")
+	case "{time}":
+		return u.metadata.Date.Format("15-04-05")
+	case "{clipper}":
+		return u.metadata.Clipper
+	default:
+		return p
+	}
 }
 
-// TODO::::::
-// "video":  "{date}_{name}_{id}",
-// "clip":   "{channel}/clips/{date}_{name}_{id}",
-// "stream": "{channel}/live/{date}_{time}"
-func (u *Unit) ParseTemplate(template string) (string, error) {
-	_, path := filepath.Split(template)
-	if len(path) == 0 {
-		return "", errors.New("")
-	}
-
+func (u *Unit) parseFilenameTemplate(parts []string) string {
 	var s strings.Builder
-	pathparts := strings.Split(path, "_")
-	for id, p := range pathparts {
-		if _, ok := templateFields[p]; !ok {
-			continue
+	for i, p := range parts {
+		parsed := u.parseTemplate(p)
+		if i != len(parts)-1 {
+			parsed += filenameTemplateSeparator
 		}
+		s.WriteString(parsed)
+	}
+	return s.String()
+}
 
-		var v string
+func (u *Unit) ParseTemplate(template string) (string, error) {
+	parts := strings.Split(template, string(filepath.Separator))
 
-		switch p {
-		case "channel":
-		case "name":
-		case "id":
-		case "quality":
-		case "date":
+	out := make([]string, 0)
+
+	for _, part := range parts {
+		p := strings.Split(part, filenameTemplateSeparator)
+		if len(p) > 0 {
+			out = append(out, u.parseFilenameTemplate(p))
+		} else {
+			out = append(out, u.parseTemplate(part))
 		}
-
-		if v == "" {
-			panic("assert: missing value")
-		}
-
-		if id != len(pathparts)-1 {
-			v += "_"
-		}
-
-		s.WriteString(v)
 	}
 
-	return "", nil
+	return filepath.Join(out...), nil
 }
 
 func (u *Unit) setFileExt(segURL string) error {
@@ -259,11 +262,15 @@ func NewUnit(input string, opts ...UnitOption) *Unit {
 }
 
 // implement progress spinner interface
-func (u *Unit) GetLabel() string {
-	if u.filename != "" {
-		return u.filename
+func (u *Unit) GetLabel() (label string) {
+	if u.filename == "" {
+		label = u.ID
+		return
 	}
-	return u.ID
+
+	label = u.filename
+
+	return
 }
 
 func (u *Unit) GetID() string {
