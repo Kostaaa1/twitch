@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 )
 
@@ -31,7 +32,13 @@ func newSegments(s []string, last string) ([]string, string) {
 	return send, send[len(send)-1]
 }
 
-func (dl *Downloader) recordLivestream(ctx context.Context, u *Unit) error {
+// if u.ext == "" {
+// 						if err := u.setFileExt(segURL); err != nil {
+// 							return err
+// 						}
+// 					}
+
+func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit) error {
 	master, err := dl.usher.MasterPlaylistStream(ctx, u.ID)
 	if err != nil {
 		return err
@@ -59,7 +66,7 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *Unit) error {
 				if !ok {
 					return
 				}
-				if err := dl.fetchDownload(ctx, u, segURL); err != nil {
+				if err := dl.fetchCopy(ctx, u, segURL); err != nil {
 					errCh <- err
 					close(errCh)
 					return
@@ -112,11 +119,6 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *Unit) error {
 			seen, last := newSegments(segments, lastSegURL)
 			if last != "" {
 				for _, segURL := range seen {
-					if u.ext == "" {
-						if err := u.setFileExt(segURL); err != nil {
-							return err
-						}
-					}
 					segURLChan <- segURL
 				}
 				lastSegURL = last

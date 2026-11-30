@@ -1,4 +1,4 @@
-package downloader
+package unit
 
 import (
 	"errors"
@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -16,16 +15,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	maxUnmuteFailStreak int32 = 40
-)
-
 type Metadata struct {
-	ID      string // VOD id or clip slug
-	Channel string // channel name
-	Quality string // the quality actually downloaded, e.g. "1080p60" (not "best")
-	Name    string // title
-	Clipper string // clips only
+	ID      string
+	Channel string
+	Quality string
+	Name    string
+	Clipper string
 	Date    time.Time
 }
 
@@ -41,9 +36,10 @@ type Unit struct {
 	w                  io.Writer
 	dir, filename, ext string
 	total              float64
+	template           string
 
 	metadata         *Metadata
-	unmuteFailStreak atomic.Int32
+	UnmuteFailStreak atomic.Int32
 	notifyFn         func(Progress)
 }
 
@@ -67,76 +63,11 @@ func (u *Unit) parseTwitchURL(url *url.URL) error {
 	return nil
 }
 
-func discoverUnitType(input string) MediaType {
-	if _, parseErr := strconv.ParseInt(input, 10, 64); parseErr == nil {
-		return TypeVOD
-	}
-	if len(input) > 25 {
-		return TypeClip
-	}
-	return TypeLivestream
-}
-
-const filenameTemplateSeparator string = "_"
-
-func (u *Unit) parseTemplate(p string) string {
-	switch p {
-	case "{channel}":
-		return u.metadata.Channel
-	case "{name}":
-		return u.metadata.Name
-	case "{id}":
-		return u.metadata.ID
-	case "{quality}":
-		return u.metadata.Quality
-	case "{date}":
-		return u.metadata.Date.Format("2006-01-02")
-	case "{time}":
-		return u.metadata.Date.Format("15-04-05")
-	case "{clipper}":
-		return u.metadata.Clipper
-	default:
-		return p
-	}
-}
-
-func (u *Unit) parseFilenameTemplate(parts []string) string {
-	var s strings.Builder
-	for i, p := range parts {
-		parsed := u.parseTemplate(p)
-		if i != len(parts)-1 {
-			parsed += filenameTemplateSeparator
-		}
-		s.WriteString(parsed)
-	}
-	return s.String()
-}
-
-func (u *Unit) ParseTemplate(template string) (string, error) {
-	parts := strings.Split(template, string(filepath.Separator))
-
-	out := make([]string, 0)
-
-	for _, part := range parts {
-		p := strings.Split(part, filenameTemplateSeparator)
-		if len(p) > 0 {
-			out = append(out, u.parseFilenameTemplate(p))
-		} else {
-			out = append(out, u.parseTemplate(part))
-		}
-	}
-
-	return filepath.Join(out...), nil
-}
-
-func (u *Unit) setFileExt(segURL string) error {
+// ext must be discovered by checking playlist
+func (u *Unit) SetExtFromURL(segURL string) error {
 	if u.w != nil || u.ext != "" {
 		return nil
 	}
-	// ext must be discovered by checking playlist
-	// if u.ext != "" {
-	// 	return errors.New("ext already provided")
-	// }
 	paramID := strings.LastIndex(segURL, "?")
 	if paramID != -1 {
 		u.ext = filepath.Ext(segURL[:paramID])
@@ -144,6 +75,65 @@ func (u *Unit) setFileExt(segURL string) error {
 		u.ext = filepath.Ext(segURL)
 	}
 	return nil
+}
+
+// TODO: add template parsing
+func (u *Unit) openFile() error {
+	if u.w != nil {
+		return nil
+	}
+	if u.dir == "" {
+		return errors.New("missing dir")
+	}
+	if u.ext == "" {
+		return errors.New("missing file extension")
+	}
+
+	// if u.filename == "" {
+	// title, err := dl.fetchTitle(ctx, u)
+	// if err != nil {
+	// 	return err
+	// }
+	// u.filename = title
+	// }
+
+	f, err := fileutil.Open(u.dir, u.filename, u.ext)
+	if err != nil {
+		return err
+	}
+	u.w = f
+
+	return nil
+}
+
+func (u *Unit) Copy(r io.ReadCloser) (int64, error) {
+	if err := u.openFile(); err != nil {
+		return -1, err
+	}
+
+	copied, err := io.Copy(u.w, r)
+	if err != nil {
+		return -1, err
+	}
+
+	u.notifyProgress(copied)
+
+	return copied, nil
+}
+
+func (u *Unit) Write(b []byte) (int, error) {
+	if err := u.openFile(); err != nil {
+		return -1, err
+	}
+
+	written, err := u.w.Write(b)
+	if err != nil {
+		return -1, err
+	}
+
+	u.notifyProgress(int64(written))
+
+	return written, nil
 }
 
 func (u *Unit) SetProgressNotifier(fn func(Progress)) { u.notifyFn = fn }
@@ -156,6 +146,13 @@ func (u *Unit) CloseWriter() error {
 }
 
 type UnitOption func(*Unit) error
+
+func WithTemplate(template string) UnitOption {
+	return func(u *Unit) error {
+		u.template = template
+		return nil
+	}
+}
 
 func WithNotifyFn(fn func(Progress)) UnitOption {
 	return func(u *Unit) error {
@@ -226,7 +223,7 @@ func (u *Unit) Validate() error {
 	return nil
 }
 
-func NewUnit(input string, opts ...UnitOption) *Unit {
+func New(input string, opts ...UnitOption) *Unit {
 	u := &Unit{
 		UUID:  uuid.New(),
 		input: input,
@@ -267,9 +264,7 @@ func (u *Unit) GetLabel() (label string) {
 		label = u.ID
 		return
 	}
-
 	label = u.filename
-
 	return
 }
 

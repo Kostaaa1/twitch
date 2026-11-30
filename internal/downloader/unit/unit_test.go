@@ -1,4 +1,4 @@
-package downloader
+package unit
 
 import (
 	"path/filepath"
@@ -54,9 +54,9 @@ func TestUnits(t *testing.T) {
 
 		switch {
 		case tc.inputQuality != "":
-			unit = NewUnit(tc.input, WithQuality(tc.inputQuality))
+			unit = New(tc.input, WithQuality(tc.inputQuality))
 		default:
-			unit = NewUnit(tc.input)
+			unit = New(tc.input)
 		}
 
 		require.NoError(t, unit.Error)
@@ -87,7 +87,7 @@ func TestUnits(t *testing.T) {
 // as if it had already been fetched.
 func newTemplateUnit(t *testing.T, meta Metadata) *Unit {
 	t.Helper()
-	u := NewUnit(meta.ID)
+	u := New(meta.ID)
 	require.NoError(t, u.Error)
 	u.metadata = &meta
 	return u
@@ -243,7 +243,7 @@ func TestTemplate_Rejects(t *testing.T) {
 }
 
 func TestTemplate_MissingMetadata(t *testing.T) {
-	u := NewUnit(vodMeta.ID)
+	u := New(vodMeta.ID)
 	require.NoError(t, u.Error)
 
 	_, err := u.ParseTemplate("{date}_{name}_{id}")

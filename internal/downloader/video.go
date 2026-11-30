@@ -9,11 +9,12 @@ import (
 	"sync/atomic"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
+	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 	"golang.org/x/sync/errgroup"
 )
 
-func (dl *Downloader) mediaPlaylistVideo(ctx context.Context, unit *Unit) (*m3u8.MediaPlaylist, error) {
+func (dl *Downloader) mediaPlaylistVideo(ctx context.Context, unit *unit.Unit) (*m3u8.MediaPlaylist, error) {
 	master, err := dl.usher.MasterPlaylistVideo(ctx, unit.ID)
 	if err != nil {
 		return nil, err
@@ -47,14 +48,13 @@ func buildSegURL(playlistURL, path string) string {
 	return fmt.Sprintf("%s/%s", playlistURL[:lastIndex], path)
 }
 
-func (dl *Downloader) downloadVideo(ctx context.Context, u *Unit) error {
+func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit) error {
 	list, err := dl.mediaPlaylistVideo(ctx, u)
 	if err != nil {
 		return err
 	}
 	if list.Map != nil && list.Map.URI != "" {
-		mp4segURL := buildSegURL(list.Source, list.Map.URI)
-		if err := dl.fetchDownload(ctx, u, mp4segURL); err != nil {
+		if err := dl.fetchCopy(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
 			return err
 		}
 	}
@@ -63,12 +63,6 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *Unit) error {
 	results := make([]chan []byte, len(list.Segments))
 	for i := 0; i < len(list.Segments); i++ {
 		results[i] = make(chan []byte, 1)
-	}
-
-	if u.ext == "" {
-		if err := u.setFileExt(list.Segments[0].URI); err != nil {
-			return err
-		}
 	}
 
 	currentChunk := atomic.Uint32{}
@@ -93,6 +87,7 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *Unit) error {
 				seg := list.Segments[chunkIdx]
 
 				segURL := buildSegURL(list.Source, seg.URI)
+
 				body, err := dl.fetchSegment(ctx, u, segURL)
 				if err != nil {
 					return err
@@ -100,6 +95,7 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *Unit) error {
 
 				b, err := io.ReadAll(body)
 				body.Close()
+
 				if err != nil {
 					return err
 				}
@@ -122,7 +118,7 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *Unit) error {
 			case <-ctx.Done():
 				return ctx.Err()
 			case b := <-results[i]:
-				if err := dl.downloadBytes(ctx, u, b); err != nil {
+				if _, err := u.Write(b); err != nil {
 					return err
 				}
 			}

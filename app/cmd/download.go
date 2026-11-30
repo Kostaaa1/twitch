@@ -12,6 +12,7 @@ import (
 	"github.com/Kostaaa1/twitch/internal/cli"
 	"github.com/Kostaaa1/twitch/internal/config"
 	"github.com/Kostaaa1/twitch/internal/downloader"
+	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 	"github.com/Kostaaa1/twitch/pkg/kick"
 	"github.com/Kostaaa1/twitch/pkg/spinner"
@@ -40,7 +41,7 @@ var (
 func runTwitchBatchDownload(
 	ctx context.Context,
 	dl *downloader.Downloader,
-	units []*downloader.Unit,
+	units []*unit.Unit,
 ) error {
 	g, ctx := errgroup.WithContext(ctx)
 	if threads > 0 {
@@ -60,7 +61,7 @@ func runTwitchEventSub(
 	ctx context.Context,
 	creds *auth.OAuthCreds,
 	dl *downloader.Downloader,
-	units []*downloader.Unit,
+	units []*unit.Unit,
 ) error {
 	helix, err := helix.New(creds)
 	if err != nil {
@@ -137,7 +138,7 @@ func initSpinner(
 	ctx context.Context,
 	cancel context.CancelFunc,
 	kickDl *kick.Downloader,
-	twitchUnits []*downloader.Unit,
+	twitchUnits []*unit.Unit,
 	kickUnits []*kick.Unit,
 ) *spinner.Model {
 	spin := spinner.New(
@@ -167,7 +168,7 @@ func initSpinner(
 	})
 
 	for _, u := range twitchUnits {
-		u.SetProgressNotifier(func(pm downloader.Progress) {
+		u.SetProgressNotifier(func(pm unit.Progress) {
 			ctxErr := ctx.Err()
 			if ctxErr != nil {
 				if errors.Is(ctxErr, context.Canceled) {
@@ -189,8 +190,8 @@ func initSpinner(
 	return spin
 }
 
-func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*downloader.Unit, error) {
-	units := make([]*downloader.Unit, 0)
+func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*unit.Unit, error) {
+	units := make([]*unit.Unit, 0)
 
 	for _, channel := range channels {
 		if limitVideos > 0 {
@@ -204,11 +205,11 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*dow
 				return nil, err
 			}
 			for _, vod := range data.User.Videos.Edges {
-				units = append(units, downloader.NewUnit(
+				units = append(units, unit.New(
 					vod.Node.ID,
-					downloader.WithQuality(quality),
-					downloader.WithTimestamps(start, end),
-					downloader.WithPath(dirPath, true),
+					unit.WithQuality(quality),
+					unit.WithTimestamps(start, end),
+					unit.WithPath(dirPath, true),
 				))
 			}
 		}
@@ -223,10 +224,10 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*dow
 				return nil, err
 			}
 			for _, clip := range data.User.Clips.Edges {
-				units = append(units, downloader.NewUnit(
+				units = append(units, unit.New(
 					clip.Node.Slug,
-					downloader.WithQuality(quality),
-					downloader.WithPath(dirPath, true),
+					unit.WithQuality(quality),
+					unit.WithPath(dirPath, true),
 				))
 			}
 		}
@@ -238,7 +239,7 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*dow
 func runProcess(
 	cfg *config.Config,
 	httpClient *http.Client,
-	twitchUnits []*downloader.Unit,
+	twitchUnits []*unit.Unit,
 	kickUnits []*kick.Unit,
 ) error {
 	ctx, cancel := context.WithCancel(context.Background())

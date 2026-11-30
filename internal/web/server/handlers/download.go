@@ -29,7 +29,7 @@ func (s *Static) downloadHandler(c *gin.Context) {
 	// mediaFormat := c.Query("media_format")
 	// mediaType := c.Query("media_type")
 
-	// var unit downloader.Unit
+	// var unit unit.Unit
 	// unit.ID = c.Query("media_slug")
 
 	// unit.Type = downloader.GetMediaType(mediaType)

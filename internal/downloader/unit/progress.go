@@ -1,4 +1,4 @@
-package downloader
+package unit
 
 type Progress struct {
 	ID    string
@@ -23,7 +23,7 @@ func (u *Unit) notifyProgress(n int64) {
 	})
 }
 
-func (u *Unit) notifyDone() {
+func (u *Unit) NotifyDone() {
 	if u.notifyFn == nil {
 		return
 	}

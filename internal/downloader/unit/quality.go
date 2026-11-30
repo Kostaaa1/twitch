@@ -1,8 +1,10 @@
-package downloader
+package unit
 
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 )
 
 var (
@@ -81,5 +83,33 @@ func ParseQuality(q string) (QualityType, error) {
 		return QualityAudioOnly, nil
 	default:
 		return 0, fmt.Errorf("invalid quality was provided: %s. valid are: %s", q, strings.Join(qualities, ", "))
+	}
+}
+
+func DiscoverQuality(videoQualities []gql.VideoQuality, quality string) string {
+	if quality == "best" {
+		return videoQualities[0].SourceURL
+	}
+	if quality == "worst" {
+		return videoQualities[len(videoQualities)-1].SourceURL
+	}
+
+	for _, q := range videoQualities {
+		if strings.HasPrefix(quality, q.Quality) || strings.HasPrefix(q.Quality, quality) {
+			return q.SourceURL
+		}
+	}
+
+	id := -1
+	for i, val := range qualities {
+		if val == quality {
+			id = i
+		}
+	}
+
+	if id > 0 {
+		return DiscoverQuality(videoQualities, qualities[id-1])
+	} else {
+		return DiscoverQuality(videoQualities, qualities[id+1])
 	}
 }

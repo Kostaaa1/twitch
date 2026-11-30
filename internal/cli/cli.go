@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Kostaaa1/twitch/internal/downloader"
+	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/pkg/kick"
 	"github.com/google/uuid"
 )
@@ -62,23 +62,23 @@ func handleUnitInput(
 	start, end time.Duration,
 	dirPath string,
 ) {
-	var unit interface{}
+	var u interface{}
 	if isKickUnit(in) {
-		unit = kick.NewUnit(
+		u = kick.NewUnit(
 			in,
 			quality,
 			kick.WithTimestamps(start, end),
 			kick.WithPathname(dirPath),
 		)
 	} else {
-		unit = downloader.NewUnit(
+		u = unit.New(
 			in,
-			downloader.WithQuality(quality),
-			downloader.WithTimestamps(start, end),
-			downloader.WithPath(dirPath, true),
+			unit.WithQuality(quality),
+			unit.WithTimestamps(start, end),
+			unit.WithPath(dirPath, true),
 		)
 	}
-	*units = append(*units, unit)
+	*units = append(*units, u)
 }
 
 func parseUnitsFile(path string) ([]*Unit, error) {
@@ -95,16 +95,16 @@ func parseUnitsFile(path string) ([]*Unit, error) {
 	return units, nil
 }
 
-func sort(units []interface{}) ([]*downloader.Unit, []*kick.Unit) {
-	twitchUnits := make([]*downloader.Unit, 0)
+func sort(units []interface{}) ([]*unit.Unit, []*kick.Unit) {
+	twitchUnits := make([]*unit.Unit, 0)
 	kickUnits := make([]*kick.Unit, 0)
 
-	for _, unit := range units {
-		if unit, ok := unit.(*downloader.Unit); ok {
+	for _, u := range units {
+		if unit, ok := u.(*unit.Unit); ok {
 			twitchUnits = append(twitchUnits, unit)
 			continue
 		}
-		if unit, ok := unit.(*kick.Unit); ok {
+		if unit, ok := u.(*kick.Unit); ok {
 			kickUnits = append(kickUnits, unit)
 			continue
 		}
@@ -120,7 +120,7 @@ type ParseUnit struct {
 	DirPath    string
 }
 
-func ParseUnits(pu ParseUnit) ([]*downloader.Unit, []*kick.Unit, error) {
+func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, error) {
 	units := make([]interface{}, 0)
 
 	for _, input := range pu.Inputs {
