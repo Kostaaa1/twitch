@@ -8,40 +8,28 @@ import (
 
 const filenameTemplateSeparator string = "_"
 
-func (u *Unit) parseTemplate(p string) string {
+func (u *Unit) parse(p string) string {
 	switch p {
 	case "{channel}":
-		return u.metadata.Channel
+		return u.mediaInfo.Channel
 	case "{name}":
-		return u.metadata.Name
+		return u.mediaInfo.Name
 	case "{id}":
-		return u.metadata.ID
+		return u.mediaInfo.ID
 	case "{quality}":
-		return u.metadata.Quality
+		return u.mediaInfo.Quality
 	case "{date}":
-		return u.metadata.Date.Format("2006-01-02")
+		return u.mediaInfo.Date.Format("2006-01-02")
 	case "{time}":
-		return u.metadata.Date.Format("15-04-05")
+		return u.mediaInfo.Date.Format("15-04-05")
 	case "{clipper}":
-		return u.metadata.Clipper
+		return u.mediaInfo.Clipper
 	default:
 		return p
 	}
 }
 
-func (u *Unit) parseFilenameTemplate(parts []string) string {
-	var s strings.Builder
-	for i, p := range parts {
-		parsed := u.parseTemplate(p)
-		if i != len(parts)-1 {
-			parsed += filenameTemplateSeparator
-		}
-		s.WriteString(parsed)
-	}
-	return s.String()
-}
-
-func (u *Unit) ParseTemplate(template string) (string, error) {
+func (u *Unit) parseTemplate(template string) (string, error) {
 	if template == "" {
 		return "", errors.New("failed to parse template: provided template is empty")
 	}
@@ -50,13 +38,30 @@ func (u *Unit) ParseTemplate(template string) (string, error) {
 	out := make([]string, 0)
 
 	for _, part := range parts {
-		p := strings.Split(part, filenameTemplateSeparator)
-		if len(p) > 0 {
-			out = append(out, u.parseFilenameTemplate(p))
+		fnparts := strings.Split(part, filenameTemplateSeparator)
+		if len(fnparts) > 0 {
+			var s strings.Builder
+			for i, p := range fnparts {
+				parsed := u.parse(p)
+				if i != len(parts)-1 {
+					parsed += filenameTemplateSeparator
+				}
+				s.WriteString(parsed)
+			}
+			out = append(out, s.String())
 		} else {
-			out = append(out, u.parseTemplate(part))
+			out = append(out, u.parse(part))
 		}
 	}
 
 	return filepath.Join(out...), nil
+}
+
+func (u *Unit) ParseFilenameTemplate() error {
+	fn, err := u.parseTemplate(u.template)
+	if err != nil {
+		return err
+	}
+	u.filename = fn
+	return nil
 }

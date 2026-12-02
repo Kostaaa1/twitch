@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/Kostaaa1/twitch/internal/downloader"
+	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/web/server"
 	"github.com/Kostaaa1/twitch/internal/web/views/components"
 	"github.com/gin-gonic/gin"
@@ -43,10 +43,10 @@ func (s *Static) mediaInfo(c *gin.Context) {
 
 	var formData components.FormData
 	if strings.Contains(u.Host, "clips.twitch.tv") || strings.Contains(u.Path, "/clip/") {
-		formData.Type = downloader.TypeClip
+		formData.Type = unit.KindClip
 		formData, err = s.getClipData(id)
 	} else if strings.Contains(u.Path, "/videos/") {
-		formData.Type = downloader.TypeVOD
+		formData.Type = unit.KindVOD
 		formData, err = s.getVODData(id)
 	}
 

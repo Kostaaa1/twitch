@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
@@ -58,23 +59,72 @@ func New(gql *gql.Client, http *http.Client) *Downloader {
 	}
 }
 
-func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
-	defer func() {
-		u.CloseWriter()
-		u.NotifyDone()
-	}()
+type MediaSource struct {
+	ClipSourceURL     string
+	StreamVariantList *m3u8.VariantPlaylist
+	VideoVariantList  *m3u8.VariantPlaylist
+}
 
+func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*MediaSource, error) {
+	src := new(MediaSource)
+
+	switch u.Type {
+	case unit.KindClip:
+		clipSrc, err := dl.ClipSourceURL(ctx, u.ID, u.Quality)
+		if err != nil {
+			return nil, err
+		}
+		src.ClipSourceURL = clipSrc
+	case unit.KindLivestream:
+		list, err := dl.streamVariantPlaylist(ctx, u.ID, u.Quality)
+		if err != nil {
+			return nil, err
+		}
+		src.StreamVariantList = list
+	case unit.KindVOD:
+		variant, err := dl.videoVariantPlaylist(ctx, u.ID, u.Quality)
+		if err != nil {
+			return nil, err
+		}
+		src.VideoVariantList = variant
+	}
+
+	return src, nil
+}
+
+func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
 	if u.Error != nil {
 		return u.Error
 	}
+	defer func() {
+		u.NotifyDone()
+	}()
+
+	// TODO: avoid calling if filename is provided or Writer is set (we do not need to create file)
+	info, err := dl.gql.MediaInfo(ctx, u.ID, gql.MediaKind(u.Type.String()))
+	if err != nil {
+		u.Error = fmt.Errorf("failed to fetch media info needed for filenme: %v", err)
+		return err
+	}
+	u.SetMediaInfo(info)
+
+	if err := u.ParseFilenameTemplate(); err != nil {
+		return err
+	}
+
+	src, err := dl.ResolveMediaSource(ctx, u)
+	if err != nil {
+		u.Error = err
+		return err
+	}
 
 	switch u.Type {
-	case unit.TypeVOD:
-		u.Error = dl.downloadVideo(ctx, u)
-	case unit.TypeClip:
-		u.Error = dl.downloadClip(ctx, u)
-	case unit.TypeLivestream:
-		u.Error = dl.recordLivestream(ctx, u)
+	case unit.KindVOD:
+		u.Error = dl.downloadVideo(ctx, u, src.VideoVariantList)
+	case unit.KindClip:
+		u.Error = dl.downloadClip(ctx, u, src.ClipSourceURL)
+	case unit.KindLivestream:
+		u.Error = dl.recordLivestream(ctx, u, src.StreamVariantList)
 	}
 
 	return u.Error
@@ -97,25 +147,34 @@ func withSegmentSuffix(segURL, replacer string) string {
 
 func segmentSuffix(segURL string) string {
 	_, filename := filepath.Split(segURL)
+
 	name, found := strings.CutSuffix(filename, path.Ext(filename))
 	if !found {
 		panic("assert: must find the extension")
 	}
+
 	parts := strings.Split(name, "-")
 	if len(parts) == 1 {
 		return ""
 	}
+
 	return "-" + parts[1]
 }
 
-func (dl *Downloader) fetchCopy(ctx context.Context, unit *unit.Unit, u string) error {
-	r, err := dl.fetchSegment(ctx, unit, u)
+func (dl *Downloader) fetchCopySeg(ctx context.Context, unit *unit.Unit, segURL string) error {
+	// if err := unit.EnsureWriter(ctx, dl.gql); err != nil {
+	// 	return err
+	// }
+
+	r, err := dl.fetchSegment(ctx, unit, segURL)
 	if err != nil {
 		return err
 	}
+
 	if _, err := unit.Copy(r); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -163,46 +222,3 @@ func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL str
 
 	return nil, fmt.Errorf("failed to fetch the segment: url=%s", segURL)
 }
-
-// func (dl *Downloader) fetchTitle(ctx context.Context, u *unit.Unit) (string, error) {
-// 	switch u.Type {
-// 	case unit.TypeClip:
-// 		return dl.gql.ClipTitle(ctx, u.ID)
-// 	case unit.TypeVOD:
-// 		return dl.gql.VideoTitle(ctx, u.ID)
-// 	case unit.TypeLivestream:
-// 		return dl.gql.StreamTitle(ctx, u.ID)
-// 	}
-// 	return "", fmt.Errorf("failed to fetch title for unit.Unit: %s", u.UUID.String())
-// }
-
-// func (dl *Downloader) fetchDownload(ctx context.Context, u *unit.Unit, segURL string) error {
-// 	r, err := dl.fetchSegment(ctx, u, segURL)
-// 	if err != nil {
-// 		return err
-// 	}
-// 	defer r.Close()
-
-// 	if err := dl.openFile(ctx, u); err != nil {
-// 		return err
-// 	}
-// 	written, err := io.Copy(u.w, r)
-// 	if err != nil {
-// 		return err
-// 	}
-// 	u.notifyProgress(written)
-
-// 	return nil
-// }
-
-// func (dl *Downloader) downloadBytes(ctx context.Context, u *unit.Unit, b []byte) error {
-// 	if err := dl.openFile(ctx, u); err != nil {
-// 		return err
-// 	}
-// 	written, err := u.w.Write(b)
-// 	if err != nil {
-// 		return err
-// 	}
-// 	u.notifyProgress(int64(written))
-// 	return nil
-// }

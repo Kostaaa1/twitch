@@ -21,10 +21,10 @@ var (
 	}
 )
 
-type QualityType int
+type QualityKind int
 
 const (
-	Quality1080p60 QualityType = iota
+	Quality1080p60 QualityKind = iota
 	Quality1080p30
 	Quality720p60
 	Quality720p30
@@ -35,7 +35,7 @@ const (
 	QualityWorst
 )
 
-func (qt QualityType) FPS() int {
+func (qt QualityKind) FPS() int {
 	switch qt {
 	case Quality1080p60, Quality720p60:
 		return 60
@@ -44,7 +44,7 @@ func (qt QualityType) FPS() int {
 	}
 }
 
-func (qt QualityType) String() string {
+func (qt QualityKind) String() string {
 	switch qt {
 	case Quality1080p60:
 		return "1080p60"
@@ -67,7 +67,7 @@ func (qt QualityType) String() string {
 	}
 }
 
-func ParseQuality(q string) (QualityType, error) {
+func ParseQuality(q string) (QualityKind, error) {
 	switch {
 	case q == "" || q == "best" || strings.HasPrefix(q, "1080"):
 		return Quality1080p60, nil

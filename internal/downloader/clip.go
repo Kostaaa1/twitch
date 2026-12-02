@@ -9,26 +9,24 @@ import (
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 )
 
-func (dl *Downloader) downloadClip(ctx context.Context, u *unit.Unit) error {
-	clip, err := dl.gql.ClipMetadata(ctx, u.ID)
+func (dl *Downloader) ClipSourceURL(ctx context.Context, slug string, quality unit.QualityKind) (string, error) {
+	clip, err := dl.gql.ClipMetadata(ctx, slug)
 	if err != nil {
-		return err
+		return "", err
 	}
 	at := clip.PlaybackAccessToken
+	clipSrc := unit.DiscoverQuality(clip.Assets[0].VideoQualities, quality.String())
+	full := fmt.Sprintf("%s?sig=%s&token=%s", clipSrc, url.QueryEscape(at.Signature), url.QueryEscape(at.Value))
+	return full, nil
+}
 
-	clipSrc := unit.DiscoverQuality(clip.Assets[0].VideoQualities, u.Quality.String())
-	signedURL := fmt.Sprintf("%s?sig=%s&token=%s", clipSrc, url.QueryEscape(at.Signature), url.QueryEscape(at.Value))
-
-	u.SetExtFromURL(signedURL)
-
+func (dl *Downloader) downloadClip(ctx context.Context, u *unit.Unit, srcURL string) error {
 	if u.Quality == unit.QualityAudioOnly {
-		// n, err = extractAudio(usherURL, unit.Writer)
 		return errors.New("audio quality for clip not supported yet")
 	} else {
-		if err := dl.fetchCopy(ctx, u, signedURL); err != nil {
+		if err := dl.fetchCopySeg(ctx, u, srcURL); err != nil {
 			return err
 		}
 	}
-
 	return nil
 }

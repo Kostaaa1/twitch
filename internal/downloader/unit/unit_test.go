@@ -13,8 +13,8 @@ type testCase struct {
 	input           string
 	inputQuality    string
 	expectedID      string
-	expectedQuality QualityType
-	expectedType    MediaType
+	expectedQuality QualityKind
+	expectedType    MediaKind
 	expectStart     bool
 }
 
@@ -26,18 +26,18 @@ func TestUnits(t *testing.T) {
 			input:           "https://www.twitch.tv/stableronaldo",
 			inputQuality:    "",
 			expectedID:      "stableronaldo",
-			expectedType:    TypeLivestream,
+			expectedType:    KindLivestream,
 			expectedQuality: Quality1080p60,
 		},
 		{
 			input:        "https://www.twitch.tv/mizkif/clip/BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc?filter=clips&range=7d&sort=time",
 			expectedID:   "BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc",
-			expectedType: TypeClip,
+			expectedType: KindClip,
 		},
 		{
 			input:           "https://www.twitch.tv/videos/2587289805?filter=archives&sort=time",
 			expectedID:      "2587289805",
-			expectedType:    TypeVOD,
+			expectedType:    KindVOD,
 			inputQuality:    "160p60",
 			expectedQuality: Quality160p30,
 		},
@@ -45,7 +45,7 @@ func TestUnits(t *testing.T) {
 			input:        "https://www.twitch.tv/videos/2587289805?t=6h50m30s",
 			expectedID:   "2587289805",
 			expectStart:  true,
-			expectedType: TypeVOD,
+			expectedType: KindVOD,
 		},
 	}
 
@@ -77,31 +77,31 @@ func TestUnits(t *testing.T) {
 	}
 }
 
-// Template tests. The unit gets its metadata after the GQL fetch; here it is
-// set directly. ParseTemplate returns a relative path without extension.
+// Template tests. The unit gets its MediaInfo after the GQL fetch; here it is
+// set directly. parseTemplate returns a relative path without extension.
 //
 // Placeholders: {channel} {clipper} {name} {id} {quality} {date} {time}
 // {date} -> 2006-01-02, {time} -> 15-04-05 (no colons, they're not allowed on Windows)
 
-// newTemplateUnit builds a unit the way the CLI does and attaches metadata,
+// newTemplateUnit builds a unit the way the CLI does and attaches MediaInfo,
 // as if it had already been fetched.
-func newTemplateUnit(t *testing.T, meta Metadata) *Unit {
+func newTemplateUnit(t *testing.T, meta MediaInfo) *Unit {
 	t.Helper()
 	u := New(meta.ID)
 	require.NoError(t, u.Error)
-	u.metadata = &meta
+	u.mediaInfo = &meta
 	return u
 }
 
 var (
-	vodMeta = Metadata{
+	vodMeta = MediaInfo{
 		Channel: "xqc",
 		Name:    "GTA RP day 3",
 		ID:      "2926188923",
 		Quality: "1080p60",
 		Date:    time.Date(2026, 11, 23, 20, 15, 0, 0, time.UTC),
 	}
-	clipMeta = Metadata{
+	clipMeta = MediaInfo{
 		Channel: "xqc",
 		Clipper: "forsen",
 		Name:    "insane play",
@@ -109,7 +109,7 @@ var (
 		Quality: "1080p60",
 		Date:    time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC),
 	}
-	streamMeta = Metadata{
+	streamMeta = MediaInfo{
 		Channel: "xqc",
 		Name:    "GTA RP day 4",
 		ID:      "xqc",
@@ -122,7 +122,7 @@ func TestTemplate(t *testing.T) {
 	tests := []struct {
 		name string
 		tmpl string
-		data Metadata
+		data MediaInfo
 		want string // slash-separated, compared with filepath.FromSlash
 	}{
 		// defaults
@@ -144,7 +144,7 @@ func TestTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := newTemplateUnit(t, tt.data).ParseTemplate(tt.tmpl)
+			got, err := newTemplateUnit(t, tt.data).parseTemplate(tt.tmpl)
 			require.NoError(t, err)
 			require.Equal(t, filepath.FromSlash(tt.want), got)
 		})
@@ -152,7 +152,7 @@ func TestTemplate(t *testing.T) {
 }
 
 func TestTemplate_SanitizesValues(t *testing.T) {
-	with := func(d Metadata, edit func(*Metadata)) Metadata {
+	with := func(d MediaInfo, edit func(*MediaInfo)) MediaInfo {
 		edit(&d)
 		return d
 	}
@@ -160,54 +160,54 @@ func TestTemplate_SanitizesValues(t *testing.T) {
 	tests := []struct {
 		name string
 		tmpl string
-		data Metadata
+		data MediaInfo
 		want string
 	}{
 		{"slash in title doesn't create a folder", "{name}_{id}",
-			with(vodMeta, func(d *Metadata) { d.Name = "AC/DC reaction" }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "AC/DC reaction" }),
 			"AC_DC reaction_2926188923"},
 		{"backslash in title", "{name}_{id}",
-			with(vodMeta, func(d *Metadata) { d.Name = `a\b` }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = `a\b` }),
 			"a_b_2926188923"},
 		{"reserved characters", "{name}",
-			with(vodMeta, func(d *Metadata) { d.Name = `what?? 🦑🦑` }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = `what?? 🦑🦑` }),
 			"what__ 🦑🦑"},
 		{"all reserved characters", "{name}",
-			with(vodMeta, func(d *Metadata) { d.Name = `a:b*c"d<e>f|g` }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = `a:b*c"d<e>f|g` }),
 			"a_b_c_d_e_f_g"},
 		{"control characters", "{name}",
-			with(vodMeta, func(d *Metadata) { d.Name = "line1\nline2\ttab" }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "line1\nline2\ttab" }),
 			"line1_line2_tab"},
 		{"surrounding spaces trimmed", "{name}_{id}",
-			with(vodMeta, func(d *Metadata) { d.Name = "   spaced   " }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "   spaced   " }),
 			"spaced_2926188923"},
 		{"trailing dots trimmed", "{name}_{id}",
-			with(vodMeta, func(d *Metadata) { d.Name = "wait..." }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "wait..." }),
 			"wait_2926188923"},
 		{"empty title falls back to id", "{name}_{id}",
-			with(vodMeta, func(d *Metadata) { d.Name = "" }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "" }),
 			"2926188923_2926188923"},
 		{"whitespace-only title falls back to id", "{name}",
-			with(vodMeta, func(d *Metadata) { d.Name = "   " }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "   " }),
 			"2926188923"},
 		{"dots-only title falls back to id", "{name}",
-			with(vodMeta, func(d *Metadata) { d.Name = ".." }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = ".." }),
 			"2926188923"},
 		{"slash in clipper", "{clipper}/{id}",
-			with(clipMeta, func(d *Metadata) { d.Clipper = "a/b" }),
+			with(clipMeta, func(d *MediaInfo) { d.Clipper = "a/b" }),
 			"a_b/DeliciousDelightfulPicklesWOOP"},
 		{"long title cut to 60 bytes, id kept", "{name}_{id}",
-			with(vodMeta, func(d *Metadata) { d.Name = strings.Repeat("a", 300) }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = strings.Repeat("a", 300) }),
 			strings.Repeat("a", 60) + "_2926188923"},
 		{"cut never splits a multi-byte character", "{name}",
 			// 1 + 20*4 = 81 bytes; 15 squids would be 61 bytes, so only 14 fit
-			with(vodMeta, func(d *Metadata) { d.Name = "a" + strings.Repeat("🦑", 20) }),
+			with(vodMeta, func(d *MediaInfo) { d.Name = "a" + strings.Repeat("🦑", 20) }),
 			"a" + strings.Repeat("🦑", 14)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := newTemplateUnit(t, tt.data).ParseTemplate(tt.tmpl)
+			got, err := newTemplateUnit(t, tt.data).parseTemplate(tt.tmpl)
 			require.NoError(t, err)
 			require.Equal(t, filepath.FromSlash(tt.want), got)
 		})
@@ -236,16 +236,16 @@ func TestTemplate_Rejects(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := newTemplateUnit(t, vodMeta).ParseTemplate(tt.tmpl)
+			_, err := newTemplateUnit(t, vodMeta).parseTemplate(tt.tmpl)
 			require.Error(t, err)
 		})
 	}
 }
 
-func TestTemplate_MissingMetadata(t *testing.T) {
+func TestTemplate_MissingMediaInfo(t *testing.T) {
 	u := New(vodMeta.ID)
 	require.NoError(t, u.Error)
 
-	_, err := u.ParseTemplate("{date}_{name}_{id}")
+	_, err := u.parseTemplate("{date}_{name}_{id}")
 	require.Error(t, err)
 }

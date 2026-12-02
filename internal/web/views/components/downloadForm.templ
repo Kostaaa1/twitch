@@ -1,9 +1,8 @@
 package components
 
 import "time"
-import "github.com/Kostaaa1/twitch/pkg/twitch"
 import "fmt"
-import "github.com/Kostaaa1/twitch/pkg/twitch/downloader"
+import "github.com/Kostaaa1/twitch/internal/downloader/unit"
 
 type Quality struct {
 	Resolution string	
@@ -20,27 +19,27 @@ type FormData struct {
 	CreatedAt 			time.Time
 	Qualities 			[]Quality
 	Duration 			string
-	Type 				downloader.VideoType
-	Curator 			twitch.Curator
+	Type 				unit.MediaKind
+	Curator 			string
 }
 
 templ DownloadForm(media FormData) {
 	<div>
 	switch media.Type {
-		case downloader.TypeClip:
+		case unit.KindClip:
 			if media.VideoURL != "" {
 				<video controls class="block object-cover object-center rounded-lg shadow-xl shadow-blue-gray-900/50">
 					<source src={media.VideoURL} type="video/mp4">
 				</video>
-				<a target="_blank" href={templ.URL(fmt.Sprintf("https://twitch.tv/%s", media.Curator.DisplayName)) }>Cliped by 
+				<a target="_blank" href={templ.URL(fmt.Sprintf("https://twitch.tv/%s", media.Curator)) }>Cliped by 
 					<span class="text-violet-500 hover:underline font-semibold w-max">
-						{media.Curator.DisplayName}
+						{media.Curator}
 					</span>
 				</a>
 			} else {
 				<img class="block w-full w-full max-w-[660px] object-cover object-center rounded-lg shadow-xl shadow-blue-gray-900/50" src={media.PreviewThumbnailURL} />
 			}
-		case downloader.TypeVOD:
+		case unit.KindVOD:
 			<img class="block w-full w-full max-w-[660px] object-cover object-center rounded-lg shadow-xl shadow-blue-gray-900/50" src={media.PreviewThumbnailURL} />
 	}
 		<div>
@@ -74,7 +73,7 @@ templ DownloadForm(media FormData) {
 			</div>
 		</div>
 		switch media.Type {
-			case downloader.TypeVOD:
+			case unit.KindVOD:
 			<div class="flex justify-between flex-wrap">
 				<div>
 					<label class="block mb-2 text-slate-600">

@@ -1,7 +1,6 @@
 package downloader
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,11 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 )
 
-func newSegments(s []string, last string) ([]string, string) {
+func sliceFrom[T comparable](s []T, last T) ([]T, T) {
 	if len(s) == 0 {
 		return nil, last
 	}
@@ -32,23 +32,19 @@ func newSegments(s []string, last string) ([]string, string) {
 	return send, send[len(send)-1]
 }
 
-// if u.ext == "" {
-// 						if err := u.setFileExt(segURL); err != nil {
-// 							return err
-// 						}
-// 					}
-
-func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit) error {
-	master, err := dl.usher.MasterPlaylistStream(ctx, u.ID)
+func (dl *Downloader) streamVariantPlaylist(ctx context.Context, channel string, q unit.QualityKind) (*m3u8.VariantPlaylist, error) {
+	master, err := dl.usher.MasterPlaylistStream(ctx, channel)
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	list, err := master.VariantPlaylistByQuality(u.Quality.String())
+	list, err := master.VariantPlaylistByQuality(q.String())
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return list, nil
+}
 
+func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, list *m3u8.VariantPlaylist) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
@@ -66,7 +62,7 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit) error 
 				if !ok {
 					return
 				}
-				if err := dl.fetchCopy(ctx, u, segURL); err != nil {
+				if err := dl.fetchCopySeg(ctx, u, segURL); err != nil {
 					errCh <- err
 					close(errCh)
 					return
@@ -75,7 +71,7 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit) error 
 		}
 	}()
 
-	lastSegURL := ""
+	var lastSegURL *m3u8.Segment
 
 	for {
 		select {
@@ -88,38 +84,52 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit) error 
 			if err != nil {
 				return err
 			}
+
 			code := resp.StatusCode
 			if code == http.StatusNotFound {
 				resp.Body.Close()
 				return errors.New("playlist not found - channel is not currently live")
 			}
+
 			if code < 200 || code >= 300 {
 				resp.Body.Close()
 				return fmt.Errorf("non success code for livestream playlist: playlist=%s code=%d", list.Source, code)
 			}
 
-			s := bufio.NewScanner(resp.Body)
-			segments := make([]string, 0)
-
-			for s.Scan() {
-				if s.Err() != nil {
-					resp.Body.Close()
-					return s.Err()
-				}
-				line := s.Text()
-				if strings.HasPrefix(line, "#EXTINF") {
-					if strings.Contains(line, "Amazon") {
-						continue
-					}
-					s.Scan()
-					segments = append(segments, line)
-				}
+			list, err := m3u8.ParseMediaPlaylist(resp.Body, list.Source)
+			if err != nil {
+				return err
 			}
 
-			seen, last := newSegments(segments, lastSegURL)
-			if last != "" {
-				for _, segURL := range seen {
-					segURLChan <- segURL
+			u.EnforceExtFromURL(list.Segments[0].URI)
+			if err := u.EnforceWriter(); err != nil {
+				return err
+			}
+
+			// s := bufio.NewScanner(resp.Body)
+			// segments := make([]string, 0)
+			// for s.Scan() {
+			// 	if s.Err() != nil {
+			// 		resp.Body.Close()
+			// 		return s.Err()
+			// 	}
+			// 	line := s.Text()
+			// 	if strings.HasPrefix(line, "#EXTINF") {
+			// 		if strings.Contains(line, "Amazon") {
+			// 			continue
+			// 		}
+			// 		s.Scan()
+			// 		segments = append(segments, line)
+			// 	}
+			// }
+
+			seen, last := sliceFrom(list.Segments, lastSegURL)
+			if last != nil {
+				for _, seg := range seen {
+					if strings.Contains(seg.URI, "Amazon") {
+						continue
+					}
+					segURLChan <- seg.URI
 				}
 				lastSegURL = last
 			}

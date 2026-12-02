@@ -20,7 +20,7 @@ func (e PathError) Error() string {
 	if e.Op == "" {
 		e.Op = "failed to parse provided pathname"
 	}
-	return e.Op + " " + e.Path + ": " + e.Err.Error()
+	return e.Op + e.Path + ": " + e.Err.Error()
 }
 
 func sanitizeFilename(filename string) string {
@@ -89,7 +89,7 @@ func Open(dir, fname, ext string) (*os.File, error) {
 
 func ParsePath(pathname string, forceDir bool) error {
 	if pathname == "" {
-		return PathError{Path: "", Err: errors.New("path is not provided")}
+		return PathError{Path: "", Err: errors.New("pathname must be provided")}
 	}
 	if filepath.Ext(pathname) != "" {
 		return PathError{Path: "", Err: errors.New("provided path must be dir")}
@@ -109,3 +109,7 @@ func ParsePath(pathname string, forceDir bool) error {
 
 	return nil
 }
+
+// func ParseExtFromURL(segURL string) (string, bool) {
+
+// }

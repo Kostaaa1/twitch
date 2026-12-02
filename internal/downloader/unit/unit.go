@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -12,10 +13,11 @@ import (
 	"time"
 
 	"github.com/Kostaaa1/twitch/internal/fileutil"
+	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 	"github.com/google/uuid"
 )
 
-type Metadata struct {
+type MediaInfo struct {
 	ID      string
 	Channel string
 	Quality string
@@ -24,23 +26,73 @@ type Metadata struct {
 	Date    time.Time
 }
 
-type Unit struct {
-	UUID       uuid.UUID
-	ID         string
-	Type       MediaType
-	Quality    QualityType
-	Start, End time.Duration
-	Error      error
+func (u *Unit) SetMediaInfo(info *gql.MediaInfo) {
+	u.mediaInfo = &MediaInfo{
+		ID:      u.ID,
+		Channel: info.Channel,
+		Quality: u.Quality.String(),
+		Name:    info.Title,
+		Clipper: info.Clipper,
+		Date:    info.CreatedAt,
+	}
+}
 
-	input              string
-	w                  io.Writer
+type Unit struct {
+	UUID    uuid.UUID
+	ID      string
+	Type    MediaKind
+	Quality QualityKind
+	Start   time.Duration
+	End     time.Duration
+	Error   error
+
+	w io.Writer
+
 	dir, filename, ext string
-	total              float64
 	template           string
 
-	metadata         *Metadata
+	mediaInfo        *MediaInfo
 	UnmuteFailStreak atomic.Int32
-	notifyFn         func(Progress)
+
+	total    float64
+	notifyFn func(Progress)
+}
+
+func (u *Unit) EnforceExtFromURL(segURL string) (string, bool) {
+	if u.ext != "" {
+		return "", true
+	}
+	paramID := strings.LastIndex(segURL, "?")
+	if paramID != -1 {
+		u.ext = filepath.Ext(segURL[:paramID])
+	} else {
+		u.ext = filepath.Ext(segURL)
+	}
+	return u.ext, u.ext != ""
+}
+
+func (u *Unit) EnforceWriter() error {
+	if u.w != nil {
+		return nil
+	}
+
+	if u.dir == "" {
+		return errors.New("missing dir")
+	}
+	if u.filename == "" {
+		return errors.New("missing file name")
+	}
+	if u.ext == "" {
+		return errors.New("missing file extension")
+	}
+
+	f, err := fileutil.Open(u.dir, u.filename, u.ext)
+	if err != nil {
+		return err
+	}
+	u.w = f
+
+	return nil
 }
 
 // TODO: revisit which params can be parsed
@@ -63,96 +115,28 @@ func (u *Unit) parseTwitchURL(url *url.URL) error {
 	return nil
 }
 
-// ext must be discovered by checking playlist
-func (u *Unit) SetExtFromURL(segURL string) error {
-	if u.w != nil || u.ext != "" {
-		return nil
-	}
-	paramID := strings.LastIndex(segURL, "?")
-	if paramID != -1 {
-		u.ext = filepath.Ext(segURL[:paramID])
-	} else {
-		u.ext = filepath.Ext(segURL)
-	}
-	return nil
-}
-
-// TODO: add template parsing
-func (u *Unit) openFile() error {
-	if u.w != nil {
-		return nil
-	}
-	if u.dir == "" {
-		return errors.New("missing dir")
-	}
-	if u.ext == "" {
-		return errors.New("missing file extension")
-	}
-
-	// if u.filename == "" {
-	// title, err := dl.fetchTitle(ctx, u)
-	// if err != nil {
-	// 	return err
-	// }
-	// u.filename = title
-	// }
-
-	f, err := fileutil.Open(u.dir, u.filename, u.ext)
-	if err != nil {
-		return err
-	}
-	u.w = f
-
-	return nil
-}
-
 func (u *Unit) Copy(r io.ReadCloser) (int64, error) {
-	if err := u.openFile(); err != nil {
-		return -1, err
-	}
-
-	copied, err := io.Copy(u.w, r)
+	n, err := io.Copy(u.w, r)
 	if err != nil {
-		return -1, err
+		return 0, err
 	}
-
-	u.notifyProgress(copied)
-
-	return copied, nil
+	u.notifyProgress(n)
+	return n, nil
 }
 
 func (u *Unit) Write(b []byte) (int, error) {
-	if err := u.openFile(); err != nil {
-		return -1, err
-	}
-
-	written, err := u.w.Write(b)
+	n, err := u.w.Write(b)
 	if err != nil {
-		return -1, err
+		return 0, err
 	}
-
-	u.notifyProgress(int64(written))
-
-	return written, nil
+	u.notifyProgress(int64(n))
+	return n, nil
 }
 
 func (u *Unit) SetProgressNotifier(fn func(Progress)) { u.notifyFn = fn }
 
-func (u *Unit) CloseWriter() error {
-	if f, ok := u.w.(io.WriteCloser); ok && f != nil {
-		return f.Close()
-	}
-	return nil
-}
-
+// TODO: check if we can remove error from returning since u.Error is set
 type UnitOption func(*Unit) error
-
-func WithTemplate(template string) UnitOption {
-	return func(u *Unit) error {
-		u.template = template
-		return nil
-	}
-}
 
 func WithNotifyFn(fn func(Progress)) UnitOption {
 	return func(u *Unit) error {
@@ -170,17 +154,21 @@ func WithWriter(w io.Writer) UnitOption {
 
 func WithPath(dir string, forceDir bool) UnitOption {
 	return func(u *Unit) error {
-		if err := fileutil.ParsePath(dir, forceDir); err != nil {
-			return err
+		if dir == "" {
+			u.dir, u.Error = os.Getwd()
+		} else {
+			if err := fileutil.ParsePath(dir, forceDir); err != nil {
+				return err
+			}
+			u.dir = dir
 		}
-		u.dir = dir
 		return nil
 	}
 }
 
 func WithTimestamps(start, end time.Duration) UnitOption {
 	return func(u *Unit) error {
-		if u.Type != TypeVOD {
+		if u.Type != KindVOD {
 			return nil
 		}
 		if start != 0 {
@@ -217,16 +205,18 @@ func (u *Unit) Validate() error {
 	if err := ValidateStartEnd(u.Start, u.End, nil); err != nil {
 		return err
 	}
-	if u.w == nil && u.dir == "" {
+	if u.w == nil && u.dir == "" && u.filename == "" {
 		return errors.New("missing writer or pathname: must provide either")
 	}
 	return nil
 }
 
+const defaultTemplate = "{channel}/{id}_{name}_{quality}"
+
 func New(input string, opts ...UnitOption) *Unit {
 	u := &Unit{
-		UUID:  uuid.New(),
-		input: input,
+		UUID:     uuid.New(),
+		template: defaultTemplate,
 	}
 
 	if input == "" {
@@ -244,7 +234,7 @@ func New(input string, opts ...UnitOption) *Unit {
 		}
 	}
 
-	u.Type = discoverUnitType(u.ID)
+	u.Type = discoverUnitKind(u.ID)
 
 	for _, opt := range opts {
 		if err := opt(u); err != nil {
@@ -252,7 +242,6 @@ func New(input string, opts ...UnitOption) *Unit {
 			return u
 		}
 	}
-
 	u.Validate()
 
 	return u

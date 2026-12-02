@@ -5,33 +5,33 @@ import (
 	"strconv"
 )
 
-type MediaType int
+type MediaKind int
 
 const (
-	TypeClip MediaType = iota
-	TypeVOD
-	TypeLivestream
+	KindClip MediaKind = iota
+	KindVOD
+	KindLivestream
 )
 
-func (v MediaType) String() string {
+func (v MediaKind) String() string {
 	switch v {
-	case TypeClip:
+	case KindClip:
 		return "clip"
-	case TypeVOD:
+	case KindVOD:
 		return "video"
-	case TypeLivestream:
+	case KindLivestream:
 		return "stream"
 	default:
 		return fmt.Sprintf("Unknown (%d)", v)
 	}
 }
 
-func discoverUnitType(input string) MediaType {
+func discoverUnitKind(input string) MediaKind {
 	if _, parseErr := strconv.ParseInt(input, 10, 64); parseErr == nil {
-		return TypeVOD
+		return KindVOD
 	}
 	if len(input) > 25 {
-		return TypeClip
+		return KindClip
 	}
-	return TypeLivestream
+	return KindLivestream
 }

@@ -562,3 +562,39 @@ type ChannelRoot_AboutPanel struct {
 		Typename string `json:"__typename"`
 	} `json:"user"`
 }
+
+type Login struct {
+	Login string `json:"login"`
+}
+
+// MediaInfo is the small set of fields needed to name a downloaded file.
+type MediaInfo struct {
+	Title     string
+	Channel   string    // broadcaster login
+	Clipper   string    // clips only: login of the user who made the clip
+	CreatedAt time.Time // VOD/clip creation time, or when the stream went live
+}
+
+// Only one of the fields is set, depending on isVod/isClip/isLive.
+type MediaInfo_Template struct {
+	Video *struct {
+		Title     string    `json:"title"`
+		CreatedAt time.Time `json:"createdAt"`
+		Owner     *Login    `json:"owner"`
+	} `json:"video"`
+	Clip *struct {
+		Title       string    `json:"title"`
+		CreatedAt   time.Time `json:"createdAt"`
+		Broadcaster *Login    `json:"broadcaster"`
+		Curator     *Login    `json:"curator"`
+	} `json:"clip"`
+	User *struct {
+		Login             string `json:"login"`
+		BroadcastSettings *struct {
+			Title string `json:"title"`
+		} `json:"broadcastSettings"`
+		Stream *struct {
+			CreatedAt time.Time `json:"createdAt"`
+		} `json:"stream"`
+	} `json:"user"`
+}
