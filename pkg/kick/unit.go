@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Kostaaa1/twitch/internal/fileutil"
 	"github.com/google/uuid"
 )
 
@@ -33,6 +32,8 @@ func WithPathname(pathname string) unitOptions {
 		}
 
 		var dir, filename, ext string
+		_ = filename
+		_ = ext
 
 		info, err := os.Stat(pathname)
 		if err == nil && info.IsDir() {
@@ -49,7 +50,7 @@ func WithPathname(pathname string) unitOptions {
 		}
 
 		ext = "mp4"
-		u.W, u.Error = fileutil.Open(dir, filename, ext)
+		// u.W, u.Error = fileutil.Open(dir, filename, ext)
 	}
 }
 

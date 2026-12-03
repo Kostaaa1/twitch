@@ -47,12 +47,6 @@ func (dl *Downloader) videoMediaPlaylist(ctx context.Context, u *unit.Unit, vari
 		return nil, err
 	}
 
-	if list.Map != nil && list.Map.URI != "" {
-		if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
-			return nil, err
-		}
-	}
-
 	return list, nil
 }
 
@@ -60,6 +54,12 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, variant *
 	list, err := dl.videoMediaPlaylist(ctx, u, variant)
 	if err != nil {
 		return err
+	}
+
+	if list.Map != nil && list.Map.URI != "" {
+		if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
+			return err
+		}
 	}
 
 	// TODO: allocate data channels
@@ -73,8 +73,7 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, variant *
 
 	g, ctx := errgroup.WithContext(ctx)
 
-	u.EnforceExtFromURL(list.Segments[0].URI)
-	if err := u.EnforceWriter(); err != nil {
+	if err := u.EnforceWriter(list.Segments[0].URI); err != nil {
 		return err
 	}
 

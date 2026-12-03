@@ -209,7 +209,7 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*uni
 					vod.Node.ID,
 					unit.WithQuality(quality),
 					unit.WithTimestamps(start, end),
-					unit.WithPath(dirPath, true),
+					unit.WithPath(dirPath),
 				))
 			}
 		}
@@ -227,7 +227,7 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*uni
 				units = append(units, unit.New(
 					clip.Node.Slug,
 					unit.WithQuality(quality),
-					unit.WithPath(dirPath, true),
+					unit.WithPath(dirPath),
 				))
 			}
 		}

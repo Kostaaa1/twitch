@@ -75,7 +75,7 @@ func handleUnitInput(
 			in,
 			unit.WithQuality(quality),
 			unit.WithTimestamps(start, end),
-			unit.WithPath(dirPath, true),
+			unit.WithPath(dirPath),
 		)
 	}
 	*units = append(*units, u)

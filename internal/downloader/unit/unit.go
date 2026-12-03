@@ -58,22 +58,18 @@ type Unit struct {
 	notifyFn func(Progress)
 }
 
-func (u *Unit) EnforceExtFromURL(segURL string) (string, bool) {
-	if u.ext != "" {
-		return "", true
-	}
-	paramID := strings.LastIndex(segURL, "?")
-	if paramID != -1 {
-		u.ext = filepath.Ext(segURL[:paramID])
-	} else {
-		u.ext = filepath.Ext(segURL)
-	}
-	return u.ext, u.ext != ""
-}
-
-func (u *Unit) EnforceWriter() error {
+func (u *Unit) EnforceWriter(segURL string) error {
 	if u.w != nil {
 		return nil
+	}
+
+	if u.ext == "" {
+		paramID := strings.LastIndex(segURL, "?")
+		if paramID != -1 {
+			u.ext = filepath.Ext(segURL[:paramID])
+		} else {
+			u.ext = filepath.Ext(segURL)
+		}
 	}
 
 	if u.dir == "" {
@@ -86,13 +82,18 @@ func (u *Unit) EnforceWriter() error {
 		return errors.New("missing file extension")
 	}
 
-	f, err := fileutil.Open(u.dir, u.filename, u.ext)
-	if err != nil {
+	fullpath := filepath.Join(u.dir, u.filename+u.ext)
+	dir, filename := filepath.Split(fullpath)
+	filename = fileutil.SanitizeFilename(filename)
+
+	fullpath = filepath.Join(dir, filename)
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	u.w = f
 
-	return nil
+	u.w, u.Error = os.OpenFile(fullpath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+
+	return u.Error
 }
 
 // TODO: revisit which params can be parsed
@@ -115,7 +116,7 @@ func (u *Unit) parseTwitchURL(url *url.URL) error {
 	return nil
 }
 
-func (u *Unit) Copy(r io.ReadCloser) (int64, error) {
+func (u *Unit) Copy(r io.Reader) (int64, error) {
 	n, err := io.Copy(u.w, r)
 	if err != nil {
 		return 0, err
@@ -152,12 +153,12 @@ func WithWriter(w io.Writer) UnitOption {
 	}
 }
 
-func WithPath(dir string, forceDir bool) UnitOption {
+func WithPath(dir string) UnitOption {
 	return func(u *Unit) error {
 		if dir == "" {
 			u.dir, u.Error = os.Getwd()
 		} else {
-			if err := fileutil.ParsePath(dir, forceDir); err != nil {
+			if err := fileutil.ValidatePath(dir); err != nil {
 				return err
 			}
 			u.dir = dir
@@ -211,7 +212,16 @@ func (u *Unit) Validate() error {
 	return nil
 }
 
-const defaultTemplate = "{channel}/{id}_{name}_{quality}"
+const defaultTemplate = "{channel}/{id}_{title}_{quality}"
+
+// TODO:
+const defaultVODTemplate = "{channel}/vods/{id}_{quality}.{ext}"
+const defaultClipTemplate = "{channel}/clips/{slug}_{quality}.{ext}"
+const defaultStreamTemplate = "{channel}/streams/{channel_name}_{stream_id}_{quality}.{ext}"
+
+// clip:   {channel}/clips/{date}_{slug}_{title60}.mp4
+// vod:    {channel}/vods/{date}_{id}[_{start}-{end}]_{title60}.{ext}
+// stream: {channel}/streams/{date}_{time}_{streamid}_{title60}.{ext}
 
 func New(input string, opts ...UnitOption) *Unit {
 	u := &Unit{

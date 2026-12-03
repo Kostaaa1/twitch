@@ -161,24 +161,22 @@ func segmentSuffix(segURL string) string {
 	return "-" + parts[1]
 }
 
-func (dl *Downloader) fetchCopySeg(ctx context.Context, unit *unit.Unit, segURL string) error {
-	// if err := unit.EnsureWriter(ctx, dl.gql); err != nil {
-	// 	return err
-	// }
-
-	r, err := dl.fetchSegment(ctx, unit, segURL)
+func (dl *Downloader) fetchCopySeg(ctx context.Context, u *unit.Unit, segURL string) error {
+	r, err := dl.fetchSegment(ctx, u, segURL)
 	if err != nil {
 		return err
 	}
-
-	if _, err := unit.Copy(r); err != nil {
+	if _, err := u.Copy(r); err != nil {
 		return err
 	}
-
 	return nil
 }
 
 func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL string) (io.ReadCloser, error) {
+	if err := u.EnforceWriter(segURL); err != nil {
+		return nil, err
+	}
+
 	candidates := make([]string, 0)
 
 	recovering := u.UnmuteFailStreak.Load() <= maxUnmuteFailStreak && segmentSuffix(segURL) == "-muted"

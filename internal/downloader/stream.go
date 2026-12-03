@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -71,7 +72,7 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, list *
 		}
 	}()
 
-	var lastSegURL *m3u8.Segment
+	var lastSegURL string
 
 	for {
 		select {
@@ -96,40 +97,35 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, list *
 				return fmt.Errorf("non success code for livestream playlist: playlist=%s code=%d", list.Source, code)
 			}
 
-			list, err := m3u8.ParseMediaPlaylist(resp.Body, list.Source)
-			if err != nil {
-				return err
-			}
+			s := bufio.NewScanner(resp.Body)
+			segments := make([]string, 0)
 
-			u.EnforceExtFromURL(list.Segments[0].URI)
-			if err := u.EnforceWriter(); err != nil {
-				return err
-			}
+			for s.Scan() {
+				if s.Err() != nil {
+					resp.Body.Close()
+					return s.Err()
+				}
 
-			// s := bufio.NewScanner(resp.Body)
-			// segments := make([]string, 0)
-			// for s.Scan() {
-			// 	if s.Err() != nil {
-			// 		resp.Body.Close()
-			// 		return s.Err()
-			// 	}
-			// 	line := s.Text()
-			// 	if strings.HasPrefix(line, "#EXTINF") {
-			// 		if strings.Contains(line, "Amazon") {
-			// 			continue
-			// 		}
-			// 		s.Scan()
-			// 		segments = append(segments, line)
-			// 	}
-			// }
-
-			seen, last := sliceFrom(list.Segments, lastSegURL)
-			if last != nil {
-				for _, seg := range seen {
-					if strings.Contains(seg.URI, "Amazon") {
+				line := s.Text()
+				if strings.HasPrefix(line, "#EXTINF") {
+					if strings.Contains(line, "Amazon") {
 						continue
 					}
-					segURLChan <- seg.URI
+					s.Scan()
+
+					segURL := s.Text()
+					segments = append(segments, segURL)
+				}
+			}
+
+			// we need to get new segments (the ones that have not been written ye). achieve this with tracking last written segment
+			seen, last := sliceFrom(segments, lastSegURL)
+			if last != "" {
+				for _, segURL := range seen {
+					if strings.Contains(segURL, "Amazon") {
+						continue
+					}
+					segURLChan <- segURL
 				}
 				lastSegURL = last
 			}

@@ -137,8 +137,8 @@ Right now files are named after the title. The plan is to let you choose the fil
 
 ```json
 "naming_templates": {
-  "video": "{channel}/{date}_{name}_{quality}",
-  "clip": "{channel}/clips/{name}",
+  "video": "{channel}/{date}_{title}_{quality}",
+  "clip": "{channel}/clips/{title}",
   "stream": "{channel}/live_{date}"
 }
 ```
@@ -148,7 +148,7 @@ Placeholders:
 | Placeholder | Becomes |
 |-------------|---------|
 | `{channel}` | Channel name |
-| `{name}` | Title, cut to 60 characters |
+| `{title}` | Title, cut to 60 characters |
 | `{date}` | When the VOD, clip or stream was created (`2026-11-23`) |
 | `{quality}` | Quality, e.g. `1080p60` |
 | `{id}` | VOD ID or clip slug |

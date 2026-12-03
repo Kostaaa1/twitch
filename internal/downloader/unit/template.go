@@ -12,7 +12,7 @@ func (u *Unit) parse(p string) string {
 	switch p {
 	case "{channel}":
 		return u.mediaInfo.Channel
-	case "{name}":
+	case "{title}":
 		return u.mediaInfo.Name
 	case "{id}":
 		return u.mediaInfo.ID
@@ -34,16 +34,16 @@ func (u *Unit) parseTemplate(template string) (string, error) {
 		return "", errors.New("failed to parse template: provided template is empty")
 	}
 
-	parts := strings.Split(template, string(filepath.Separator))
+	dirparts := strings.Split(template, string(filepath.Separator))
 	out := make([]string, 0)
 
-	for _, part := range parts {
-		fnparts := strings.Split(part, filenameTemplateSeparator)
-		if len(fnparts) > 0 {
+	for _, part := range dirparts {
+		filenameParts := strings.Split(part, filenameTemplateSeparator)
+		if len(filenameParts) > 0 {
 			var s strings.Builder
-			for i, p := range fnparts {
+			for i, p := range filenameParts {
 				parsed := u.parse(p)
-				if i != len(parts)-1 {
+				if i != len(filenameParts)-1 {
 					parsed += filenameTemplateSeparator
 				}
 				s.WriteString(parsed)
