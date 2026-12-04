@@ -28,7 +28,7 @@ const mediaInfoQuery = `query MediaInfo_Template($vodID: ID, $slug: ID!, $login:
 	user(login: $login) @include(if: $isLive) {
 		login
 		broadcastSettings { title }
-		stream { createdAt }
+		stream { id createdAt }
 	}
 }`
 
@@ -81,6 +81,7 @@ func (tw *Client) MediaInfo(ctx context.Context, id string, kind MediaKind) (*Me
 		}
 		info.Channel = data.User.Login
 		info.CreatedAt = data.User.Stream.CreatedAt
+		info.StreamID = data.User.Stream.ID
 		if data.User.BroadcastSettings != nil {
 			info.Title = data.User.BroadcastSettings.Title
 		}

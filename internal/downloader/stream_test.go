@@ -28,7 +28,7 @@ func TestNewSegments(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			send, newLast := newSegments(tc.playlist, tc.last)
+			send, newLast := sliceFrom(tc.playlist, tc.last)
 			// order matters, nil and empty are both "send nothing"
 			require.Len(t, send, len(tc.send))
 			for i := range tc.send {
@@ -52,7 +52,7 @@ func TestNewSegments_AcrossPolls(t *testing.T) {
 	got := make([]string, 0)
 	for id, poll := range polls {
 		var send []string
-		send, last = newSegments(poll, last)
+		send, last = sliceFrom(poll, last)
 		fmt.Printf("Got: id=%d send=%s last=%s\n", id, send, last)
 		got = append(got, send...)
 	}

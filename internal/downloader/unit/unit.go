@@ -17,23 +17,31 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	maxUnmuteFailStreak int32 = 40
+)
+
 type MediaInfo struct {
-	ID      string
-	Channel string
-	Quality string
-	Name    string
-	Clipper string
-	Date    time.Time
+	ID       string
+	ClipSlug string
+	Channel  string
+	Quality  string
+	Name     string
+	Clipper  string
+	StreamID string
+	Date     time.Time
 }
 
 func (u *Unit) SetMediaInfo(info *gql.MediaInfo) {
-	u.mediaInfo = &MediaInfo{
-		ID:      u.ID,
-		Channel: info.Channel,
-		Quality: u.Quality.String(),
-		Name:    info.Title,
-		Clipper: info.Clipper,
-		Date:    info.CreatedAt,
+	u.MediaInfo = &MediaInfo{
+		ID:       u.ID,
+		Channel:  info.Channel,
+		Quality:  u.Quality.String(),
+		Name:     info.Title,
+		Clipper:  info.Clipper,
+		Date:     info.CreatedAt,
+		ClipSlug: u.ID,
+		StreamID: info.StreamID,
 	}
 }
 
@@ -51,11 +59,15 @@ type Unit struct {
 	dir, filename, ext string
 	template           string
 
-	mediaInfo        *MediaInfo
+	MediaInfo        *MediaInfo
 	UnmuteFailStreak atomic.Int32
 
 	total    float64
 	notifyFn func(Progress)
+}
+
+func (u *Unit) SetFilename(fn string) {
+	u.filename = fn
 }
 
 func (u *Unit) EnforceWriter(segURL string) error {
@@ -212,22 +224,8 @@ func (u *Unit) Validate() error {
 	return nil
 }
 
-const defaultTemplate = "{channel}/{id}_{title}_{quality}"
-
-// TODO:
-const defaultVODTemplate = "{channel}/vods/{id}_{quality}.{ext}"
-const defaultClipTemplate = "{channel}/clips/{slug}_{quality}.{ext}"
-const defaultStreamTemplate = "{channel}/streams/{channel_name}_{stream_id}_{quality}.{ext}"
-
-// clip:   {channel}/clips/{date}_{slug}_{title60}.mp4
-// vod:    {channel}/vods/{date}_{id}[_{start}-{end}]_{title60}.{ext}
-// stream: {channel}/streams/{date}_{time}_{streamid}_{title60}.{ext}
-
 func New(input string, opts ...UnitOption) *Unit {
-	u := &Unit{
-		UUID:     uuid.New(),
-		template: defaultTemplate,
-	}
+	u := &Unit{UUID: uuid.New()}
 
 	if input == "" {
 		u.Error = errors.New("missing input: please provide input (clip slug | vod id | channel name to record livestream)")

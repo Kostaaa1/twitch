@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/Kostaaa1/twitch/internal/downloader"
 	"github.com/Kostaaa1/twitch/pkg/twitch/helix"
 	"github.com/Kostaaa1/twitch/pkg/twitch/helix/auth"
 )
@@ -24,26 +25,16 @@ type CommandLineChat struct {
 	Colors         Colors   `json:"colors"`
 }
 
-type NamingTemplates struct {
-	Video  string `json:"video"`
-	Clip   string `json:"clip"`
-	Stream string `json:"stream"`
-}
-
 type Spinner struct {
 	Enabled            bool `json:"enabled"`
 	IncludePathInLabel bool `json:"include_path_in_label"`
 }
 
-// TODO:
-// 1. Add templating possibilities: channel name - title - quality
-// 2. Use ffmpeg to enforce formats: for example, if .ts segments are being downloaded, convert to mp4 - rely on ffmpeg for this
-// 3. Determine what to show in spinner label view - display full path or just title
 type Downloader struct {
-	IsFFmpegEnabled bool            `json:"is_ffmpeg_enabled"`
-	Path            string          `json:"path"`
-	Spinner         Spinner         `json:"spinner"`
-	NamingTemplates NamingTemplates `json:"naming_templates"`
+	IsFFmpegEnabled bool                         `json:"is_ffmpeg_enabled"`
+	Path            string                       `json:"path"`
+	Spinner         Spinner                      `json:"spinner"`
+	NamingTemplates *downloader.FilenameTemplate `json:"filename_template"`
 }
 
 type Messages struct {
@@ -99,7 +90,7 @@ func Default() *Config {
 				Enabled:            true,
 				IncludePathInLabel: false,
 			},
-			NamingTemplates: NamingTemplates{},
+			NamingTemplates: downloader.DefaultFilenameTemplates(),
 		},
 		CommandLineChat: CommandLineChat{
 			OpenedChats:    []string{},

@@ -5,19 +5,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path"
-	"path/filepath"
-	"strings"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 	"github.com/Kostaaa1/twitch/pkg/twitch/usher"
-)
-
-const (
-	maxUnmuteFailStreak int32 = 40
 )
 
 type Transfer struct {
@@ -45,18 +38,38 @@ type Downloader struct {
 	gql          *gql.Client
 	http         *http.Client
 	usher        *usher.Client
-	transfer     *Transfer
 	retryMuteSeg bool
+	transfer     *Transfer
+	templates    *FilenameTemplate
 }
 
-func New(gql *gql.Client, http *http.Client) *Downloader {
-	return &Downloader{
+type downloaderOptFn func(dl *Downloader)
+
+func WithFilenameTemplates(t *FilenameTemplate) downloaderOptFn {
+	return func(dl *Downloader) {
+		dl.templates = t
+	}
+}
+
+func WithTransfer(t *Transfer) downloaderOptFn {
+	return func(dl *Downloader) {
+		dl.transfer = t
+	}
+}
+
+func New(gql *gql.Client, http *http.Client, opts ...downloaderOptFn) *Downloader {
+	dl := &Downloader{
 		usher:        usher.New(http, gql),
 		gql:          gql,
 		http:         http,
 		retryMuteSeg: true,
 		transfer:     defaultTransfer(),
+		templates:    DefaultFilenameTemplates(),
 	}
+	for _, opt := range opts {
+		opt(dl)
+	}
+	return dl
 }
 
 type MediaSource struct {
@@ -92,6 +105,7 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 	return src, nil
 }
 
+// TODO: closing files
 func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
 	if u.Error != nil {
 		return u.Error
@@ -108,9 +122,11 @@ func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
 	}
 	u.SetMediaInfo(info)
 
-	if err := u.ParseFilenameTemplate(); err != nil {
+	filename, err := dl.ParseFilenameTemplate(u)
+	if err != nil {
 		return err
 	}
+	u.SetFilename(filename)
 
 	src, err := dl.ResolveMediaSource(ctx, u)
 	if err != nil {
@@ -130,45 +146,17 @@ func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
 	return u.Error
 }
 
-func withSegmentSuffix(segURL, replacer string) string {
-	parts := strings.Split(segURL, "/")
-	filename := parts[len(parts)-1]
-
-	ext := filepath.Ext(filename)
-	name := strings.TrimSuffix(filename, ext)
-
-	if i := strings.IndexByte(name, '-'); i >= 0 {
-		name = name[:i]
-	}
-
-	parts[len(parts)-1] = name + replacer + ext
-	return strings.Join(parts, "/")
-}
-
-func segmentSuffix(segURL string) string {
-	_, filename := filepath.Split(segURL)
-
-	name, found := strings.CutSuffix(filename, path.Ext(filename))
-	if !found {
-		panic("assert: must find the extension")
-	}
-
-	parts := strings.Split(name, "-")
-	if len(parts) == 1 {
-		return ""
-	}
-
-	return "-" + parts[1]
-}
-
 func (dl *Downloader) fetchCopySeg(ctx context.Context, u *unit.Unit, segURL string) error {
 	r, err := dl.fetchSegment(ctx, u, segURL)
 	if err != nil {
 		return err
 	}
+	defer r.Close()
+
 	if _, err := u.Copy(r); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -177,14 +165,7 @@ func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL str
 		return nil, err
 	}
 
-	candidates := make([]string, 0)
-
-	recovering := u.UnmuteFailStreak.Load() <= maxUnmuteFailStreak && segmentSuffix(segURL) == "-muted"
-	if recovering {
-		candidates = append(candidates, withSegmentSuffix(segURL, "-unmuted"))
-		candidates = append(candidates, withSegmentSuffix(segURL, ""))
-	}
-	candidates = append(candidates, segURL)
+	candidates, recovering := u.Candidates(segURL)
 
 	for i, candidate := range candidates {
 		resp, err := httputil.Do(ctx, dl.http, candidate, http.MethodGet, nil, nil)

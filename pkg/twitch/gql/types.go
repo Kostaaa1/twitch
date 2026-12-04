@@ -572,6 +572,7 @@ type MediaInfo struct {
 	Title     string
 	Channel   string    // broadcaster login
 	Clipper   string    // clips only: login of the user who made the clip
+	StreamID  string    // streams only: ID of the current broadcast
 	CreatedAt time.Time // VOD/clip creation time, or when the stream went live
 }
 
@@ -594,6 +595,7 @@ type MediaInfo_Template struct {
 			Title string `json:"title"`
 		} `json:"broadcastSettings"`
 		Stream *struct {
+			ID        string    `json:"id"`
 			CreatedAt time.Time `json:"createdAt"`
 		} `json:"stream"`
 	} `json:"user"`
