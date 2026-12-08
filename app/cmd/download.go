@@ -163,7 +163,6 @@ func initSpinner(
 			Bytes: pm.Bytes,
 			Error: pm.Error,
 			Done:  pm.Done,
-			Total: pm.Total,
 		})
 	})
 
@@ -182,7 +181,6 @@ func initSpinner(
 				Bytes: pm.Bytes,
 				Error: pm.Error,
 				Done:  pm.Done,
-				Total: pm.Total,
 			})
 		})
 	}
@@ -198,7 +196,7 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*uni
 			data, err := gqlClient.FilterableVideoTower_Videos(ctx, gql.FilterableVideoTowerArgs{
 				Limit:           limitVideos,
 				Channel:         channel,
-				BroadcasterType: gql.VideoBroadcastType(filterVideosBy),
+				BroadcasterType: gql.VideoBroadcastKind(filterVideosBy),
 				VideoSort:       gql.VideoSort(sortVideosBy),
 			})
 			if err != nil {
@@ -371,10 +369,10 @@ func init() {
 	// new flags: per channel download
 	// ./twitch download --channels=channelname_1.channelnme_2 --limit-clips=20 --filter-clips-by=all --limit-videos
 	flagset.StringSliceVar(&channels, "channels", []string{}, "channels")
-	flagset.IntVar(&limitClips, "limit-clips", 0, "limit number of clips for specified channel: default 0, max 100")
-	flagset.IntVar(&limitVideos, "limit-videos", 0, "limit number of videos for specified channel: default 0, max 100")
-	flagset.StringVar(&filterClipsBy, "filter-clips-by", string(gql.LastDay), "filter clips by: last_day, last_week, last_month, all_time. default is 'last_day'")
-	flagset.StringVar(&sortVideosBy, "sort-videos-by", string(gql.SortTime), "sort videos by: time, views. default is 'time'")
-	flagset.StringVar(&filterVideosBy, "filter-videos-by", string(gql.VideoTypeArchive), "filter videos by: archive (past broadcasts), highlight, upload. default is 'archive'")
+	flagset.IntVar(&limitClips, "limit-clips", 50, "limit number of clips for specified channel: default 0, max 100")
+	flagset.IntVar(&limitVideos, "limit-videos", 50, "limit number of videos for specified channel: default 0, max 100")
+	flagset.StringVar(&filterClipsBy, "filter-clips-by", "", "filter clips by: last_day, last_week, last_month, all_time. default is 'last_day'")
+	flagset.StringVar(&sortVideosBy, "sort-videos-by", "", "sort videos by: time, views. default is 'time'")
+	flagset.StringVar(&filterVideosBy, "filter-videos-by", "", "filter videos by: archive (past broadcasts), highlight, upload. default is 'archive'")
 	rootCmd.AddCommand(cmd)
 }

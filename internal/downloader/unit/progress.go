@@ -6,7 +6,6 @@ type Progress struct {
 	Bytes int64
 	Error error
 	Done  bool
-	Total float64
 }
 
 func (u *Unit) notifyProgress(n int64) {
@@ -17,7 +16,6 @@ func (u *Unit) notifyProgress(n int64) {
 		ID:    u.GetID(),
 		Label: u.GetLabel(),
 		Error: u.GetError(),
-		Total: u.total,
 		Bytes: n,
 		Done:  false,
 	})
@@ -31,7 +29,6 @@ func (u *Unit) NotifyDone() {
 		ID:    u.GetID(),
 		Label: u.GetLabel(),
 		Error: u.GetError(),
-		Total: u.total,
 		Bytes: 0,
 		Done:  true,
 	})

@@ -20,7 +20,6 @@ type Message struct {
 	ID    string
 	Label string
 	Bytes int64
-	Total float64
 	Error error
 	Done  bool
 }
@@ -29,7 +28,6 @@ type unit struct {
 	id        string
 	label     string
 	err       error
-	total     float64
 	byteCount float64
 	estimated time.Time
 	startTime time.Time
@@ -84,11 +82,9 @@ func WithUnits[T UnitProvider](units []T) spinnerOpts {
 				label: u.GetLabel(),
 				err:   u.GetError(),
 			}
-
 			if newunit.err != nil {
 				m.markDone(newunit, newunit.err)
 			}
-
 			m.units = append(m.units, newunit)
 		}
 	}
@@ -175,7 +171,6 @@ func (m *Model) updateModelUnit(msg Message) {
 		unit := m.units[i]
 		if unit.id == msg.ID {
 			unit.label = msg.Label
-			unit.total = msg.Total
 
 			unit.byteCount += float64(msg.Bytes)
 			if unit.startTime.IsZero() {

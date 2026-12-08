@@ -32,7 +32,7 @@ func runInfoCommand(args []string) error {
 		args := gql.FilterableVideoTowerArgs{
 			Limit:           infoArgs.videosLimit,
 			Channel:         channel,
-			BroadcasterType: gql.VideoTypeArchive,
+			BroadcasterType: gql.VideoKindArchive,
 			VideoSort:       gql.SortTime,
 		}
 		videos, err := c.FilterableVideoTower_Videos(ctx, args)

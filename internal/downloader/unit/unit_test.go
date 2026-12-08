@@ -58,7 +58,7 @@ func TestUnits(t *testing.T) {
 
 		require.NoError(t, unit.Error)
 		require.Equal(t, unit.ID, tc.expectedID)
-		require.Equal(t, unit.Type, tc.expectedType)
+		require.Equal(t, unit.Kind, tc.expectedType)
 
 		if tc.inputQuality != "" {
 			require.Equal(t, unit.Quality, tc.expectedQuality)

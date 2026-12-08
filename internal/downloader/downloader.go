@@ -2,12 +2,20 @@ package downloader
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
+	"github.com/Kostaaa1/twitch/internal/fileutil"
 	"github.com/Kostaaa1/twitch/internal/httputil"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 	"github.com/Kostaaa1/twitch/pkg/twitch/usher"
@@ -75,13 +83,15 @@ func New(gql *gql.Client, http *http.Client, opts ...downloaderOptFn) *Downloade
 type MediaSource struct {
 	ClipSourceURL     string
 	StreamVariantList *m3u8.VariantPlaylist
+	StreamMediaList   *m3u8.MediaPlaylist
 	VideoVariantList  *m3u8.VariantPlaylist
+	VideoMediaList    *m3u8.MediaPlaylist
 }
 
 func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*MediaSource, error) {
 	src := new(MediaSource)
 
-	switch u.Type {
+	switch u.Kind {
 	case unit.KindClip:
 		clipSrc, err := dl.ClipSourceURL(ctx, u.ID, u.Quality)
 		if err != nil {
@@ -89,44 +99,132 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 		}
 		src.ClipSourceURL = clipSrc
 	case unit.KindLivestream:
-		list, err := dl.streamVariantPlaylist(ctx, u.ID, u.Quality)
+		variant, err := dl.streamVariantPlaylist(ctx, u.ID, u.Quality)
 		if err != nil {
 			return nil, err
 		}
-		src.StreamVariantList = list
+		media, err := dl.fetchMediaPlaylist(ctx, variant)
+		if err != nil {
+			return nil, err
+		}
+		src.StreamVariantList = variant
+		src.StreamMediaList = media
 	case unit.KindVOD:
 		variant, err := dl.videoVariantPlaylist(ctx, u.ID, u.Quality)
 		if err != nil {
 			return nil, err
 		}
+		media, err := dl.fetchMediaPlaylist(ctx, variant)
+		if err != nil {
+			return nil, err
+		}
 		src.VideoVariantList = variant
+		src.VideoMediaList = media
 	}
 
 	return src, nil
 }
 
-// TODO: closing files
+func (dl *Downloader) unitFilenameFromTemplate(ctx context.Context, u *unit.Unit) (string, error) {
+	info, err := dl.gql.MediaInfo(ctx, u.ID, gql.MediaKind(u.Kind.String()))
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch media info needed for filename: %v", err)
+	}
+	return dl.ParseFilenameTemplate(u, info)
+}
+
+// TODO: add resumable files
+// 1. add extension .part initially
+// 2. create .json file per unit which will hold metadata that will allow us to resume from previous segment
+// 2. write to it, on every copy/write, update json first, then write to the .part file
+// 3. when done: delete json -> rename file (strip .part) and thats it.
+// When to do FSYNC? since we open file and can write stream for 48 hours straight, does this mean that we can run out of RAM?
+// fsync is needed to dump the actuall data to the disk, does Write and Copy run fsync?
+func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *MediaSource) (*os.File, error) {
+	ext, err := unitFileExt(u, src)
+	if err != nil {
+		return nil, err
+	}
+
+	filename, err := dl.unitFilenameFromTemplate(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+
+	path := filepath.Join(u.Dir, filename+ext)
+	dir, filename := filepath.Split(path)
+	filename = fileutil.SanitizeFilename(filename)
+
+	path = filepath.Join(dir, filename)
+
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return nil, err
+	}
+
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return nil, fmt.Errorf("file already exists: %s", path)
+	}
+
+	return f, err
+}
+
+func extFromURL(rawURL string) string {
+	if u, err := url.Parse(rawURL); err == nil {
+		return path.Ext(u.Path)
+	}
+	if i := strings.IndexAny(rawURL, "?#"); i != -1 {
+		rawURL = rawURL[:i]
+	}
+	return path.Ext(rawURL)
+}
+
+func unitFileExt(u *unit.Unit, src *MediaSource) (string, error) {
+	switch u.Kind {
+	case unit.KindClip:
+		return ".mp4", nil
+	case unit.KindVOD:
+		if len(src.VideoMediaList.Segments) < 1 {
+			return "", fmt.Errorf("video media playlist doesn't have segments")
+		}
+		seg := src.VideoMediaList.Segments[0]
+		return extFromURL(seg.URI), nil
+	case unit.KindLivestream:
+		if len(src.StreamMediaList.Segments) < 1 {
+			return "", fmt.Errorf("stream media playlist doesn't have segments")
+		}
+		seg := src.StreamMediaList.Segments[0]
+		return extFromURL(seg.URI), nil
+	default:
+		panic("invalid unit quality")
+	}
+}
+
+func (dl *Downloader) fetchMediaPlaylist(ctx context.Context, list *m3u8.VariantPlaylist) (*m3u8.MediaPlaylist, error) {
+	resp, err := httputil.Do(ctx, dl.http, list.Source, http.MethodGet, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	code := resp.StatusCode
+
+	if code < 200 || code >= 300 {
+		if code == http.StatusNotFound {
+			return nil, fmt.Errorf("failed to fetch media playlist: not found: source=%s", list.Source)
+		}
+		return nil, fmt.Errorf("failed to fetch media playlist: non-success code: source=%s code=%d", list.Source, code)
+	}
+
+	return m3u8.ParseMediaPlaylist(resp.Body, list.Source)
+}
+
 func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
+	defer u.NotifyDone()
+
 	if u.Error != nil {
 		return u.Error
 	}
-	defer func() {
-		u.NotifyDone()
-	}()
-
-	// TODO: avoid calling if filename is provided or Writer is set (we do not need to create file)
-	info, err := dl.gql.MediaInfo(ctx, u.ID, gql.MediaKind(u.Type.String()))
-	if err != nil {
-		u.Error = fmt.Errorf("failed to fetch media info needed for filenme: %v", err)
-		return err
-	}
-	u.SetMediaInfo(info)
-
-	filename, err := dl.ParseFilenameTemplate(u)
-	if err != nil {
-		return err
-	}
-	u.SetFilename(filename)
 
 	src, err := dl.ResolveMediaSource(ctx, u)
 	if err != nil {
@@ -134,11 +232,22 @@ func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
 		return err
 	}
 
-	switch u.Type {
-	case unit.KindVOD:
-		u.Error = dl.downloadVideo(ctx, u, src.VideoVariantList)
+	if u.Writer() == nil {
+		f, err := dl.openFile(ctx, u, src)
+		if err != nil {
+			u.Error = err
+			return err
+		}
+		defer f.Close()
+
+		u.SetWriter(f)
+	}
+
+	switch u.Kind {
 	case unit.KindClip:
 		u.Error = dl.downloadClip(ctx, u, src.ClipSourceURL)
+	case unit.KindVOD:
+		u.Error = dl.downloadVideo(ctx, u, src.VideoMediaList)
 	case unit.KindLivestream:
 		u.Error = dl.recordLivestream(ctx, u, src.StreamVariantList)
 	}
@@ -161,10 +270,6 @@ func (dl *Downloader) fetchCopySeg(ctx context.Context, u *unit.Unit, segURL str
 }
 
 func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL string) (io.ReadCloser, error) {
-	if err := u.EnforceWriter(segURL); err != nil {
-		return nil, err
-	}
-
 	candidates, recovering := u.Candidates(segURL)
 
 	for i, candidate := range candidates {

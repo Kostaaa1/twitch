@@ -5,13 +5,13 @@ import (
 	"strings"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
+	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 )
 
 const (
-	defaultClipTemplate = "{channel}/clips/{date}_{slug}_{quality}"
-	defaultVODTemplate  = "{channel}/vods/{date}_{id}_{quality}"
-	// defaultVODTemplate    = "{channel}/vods/{id}_{quality}_[{start}-{eend}]"
-	defaultStreamTemplate = "{channel}/streams/{date}_{time}_{quality}"
+	defaultClipTemplate   = "{channel}/clips/{date}_{slug}_{quality}"
+	defaultVODTemplate    = "{channel}/vods/{date}_{id}_{quality}"
+	defaultStreamTemplate = "{channel}/streams/{date}_{title}_{quality}"
 )
 
 type FilenameTemplate struct {
@@ -28,31 +28,31 @@ func DefaultFilenameTemplates() *FilenameTemplate {
 	}
 }
 
-func (dl *Downloader) parse(u *unit.Unit, p string) string {
+func (dl *Downloader) parse(u *unit.Unit, info *gql.MediaInfo, p string) string {
 	switch p {
 	case "channel":
-		return u.MediaInfo.Channel
+		return info.Channel
 	case "title":
-		return u.MediaInfo.Name
+		return info.Title
 	case "id", "slug":
-		return u.MediaInfo.ID
+		return u.ID
 	case "quality":
-		return u.MediaInfo.Quality
+		return u.Quality.String()
 	case "date":
-		return u.MediaInfo.Date.Format("2006-01-02")
+		return info.CreatedAt.Format("2006-01-02")
 	case "time":
-		return u.MediaInfo.Date.Format("15-04-05")
+		return info.CreatedAt.Format("15-04-05")
 	case "clipper":
-		return u.MediaInfo.Clipper
+		return info.Clipper
 	case "stream_id":
-		return u.MediaInfo.StreamID
+		return info.StreamID
 	default:
 		return p
 	}
 }
 
-func (dl *Downloader) unitTemplate(u *unit.Unit) string {
-	switch u.Type {
+func (dl *Downloader) unitTemplate(kind unit.MediaKind) string {
+	switch kind {
 	case unit.KindVOD:
 		return dl.templates.Video
 	case unit.KindClip:
@@ -64,8 +64,8 @@ func (dl *Downloader) unitTemplate(u *unit.Unit) string {
 	}
 }
 
-func (dl *Downloader) ParseFilenameTemplate(u *unit.Unit) (string, error) {
-	template := dl.unitTemplate(u)
+func (dl *Downloader) ParseFilenameTemplate(u *unit.Unit, info *gql.MediaInfo) (string, error) {
+	template := dl.unitTemplate(u.Kind)
 
 	parts := strings.Split(template, string(filepath.Separator))
 	out := make([]string, 0)
@@ -79,7 +79,7 @@ func (dl *Downloader) ParseFilenameTemplate(u *unit.Unit) (string, error) {
 			case '{':
 				curlyOpenedID = i
 			case '}':
-				word.WriteString(dl.parse(u, part[curlyOpenedID+1:i]))
+				word.WriteString(dl.parse(u, info, part[curlyOpenedID+1:i]))
 				curlyOpenedID = -1
 			default:
 				if curlyOpenedID == -1 {

@@ -1,18 +1,13 @@
 package downloader
 
 import (
-	"bufio"
 	"context"
-	"errors"
-	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
-	"github.com/Kostaaa1/twitch/internal/httputil"
 )
 
 func sliceFrom[T comparable](s []T, last T) ([]T, T) {
@@ -45,7 +40,7 @@ func (dl *Downloader) streamVariantPlaylist(ctx context.Context, channel string,
 	return list, nil
 }
 
-func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, list *m3u8.VariantPlaylist) error {
+func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, variant *m3u8.VariantPlaylist) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
@@ -72,7 +67,8 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, list *
 		}
 	}()
 
-	var lastSegURL string
+	var lastSegURL *m3u8.Segment
+	var fetchedMp4 bool
 
 	for {
 		select {
@@ -81,56 +77,28 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, list *
 		case err := <-errCh:
 			return err
 		case <-ticker.C:
-			resp, err := httputil.Do(ctx, dl.http, list.Source, http.MethodGet, nil, nil)
+			list, err := dl.fetchMediaPlaylist(ctx, variant)
 			if err != nil {
 				return err
 			}
 
-			code := resp.StatusCode
-			if code == http.StatusNotFound {
-				resp.Body.Close()
-				return errors.New("playlist not found - channel is not currently live")
-			}
-
-			if code < 200 || code >= 300 {
-				resp.Body.Close()
-				return fmt.Errorf("non success code for livestream playlist: playlist=%s code=%d", list.Source, code)
-			}
-
-			s := bufio.NewScanner(resp.Body)
-			segments := make([]string, 0)
-
-			for s.Scan() {
-				if s.Err() != nil {
-					resp.Body.Close()
-					return s.Err()
+			if !fetchedMp4 && list.Map != nil && list.Map.URI != "" {
+				if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
+					return err
 				}
+				fetchedMp4 = true
+			}
 
-				line := s.Text()
-				if strings.HasPrefix(line, "#EXTINF") {
-					if strings.Contains(line, "Amazon") {
+			seen, last := sliceFrom(list.Segments, lastSegURL)
+			if last != nil {
+				for _, seg := range seen {
+					if strings.Contains(seg.URI, "Amazon") {
 						continue
 					}
-					s.Scan()
-
-					segURL := s.Text()
-					segments = append(segments, segURL)
-				}
-			}
-
-			// we need to get new segments (the ones that have not been written ye). achieve this with tracking last written segment
-			seen, last := sliceFrom(segments, lastSegURL)
-			if last != "" {
-				for _, segURL := range seen {
-					if strings.Contains(segURL, "Amazon") {
-						continue
-					}
-					segURLChan <- segURL
+					segURLChan <- seg.URI
 				}
 				lastSegURL = last
 			}
-
-			resp.Body.Close()
 		}
 	}
 }

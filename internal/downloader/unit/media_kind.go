@@ -3,6 +3,7 @@ package unit
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 type MediaKind int
@@ -30,8 +31,8 @@ func discoverUnitKind(input string) MediaKind {
 	if _, parseErr := strconv.ParseInt(input, 10, 64); parseErr == nil {
 		return KindVOD
 	}
-	if len(input) > 25 {
-		return KindClip
+	if len(input) <= 25 && strings.ToLower(input) == input {
+		return KindLivestream
 	}
-	return KindLivestream
+	return KindClip
 }

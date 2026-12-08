@@ -4,13 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 	"sync/atomic"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
-	"github.com/Kostaaa1/twitch/internal/httputil"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -19,7 +17,11 @@ func buildSegURL(playlistURL, path string) string {
 	return fmt.Sprintf("%s/%s", playlistURL[:lastIndex], path)
 }
 
-func (dl *Downloader) videoVariantPlaylist(ctx context.Context, vodID string, q unit.QualityKind) (*m3u8.VariantPlaylist, error) {
+func (dl *Downloader) videoVariantPlaylist(
+	ctx context.Context,
+	vodID string,
+	q unit.QualityKind,
+) (*m3u8.VariantPlaylist, error) {
 	master, err := dl.usher.MasterPlaylistVideo(ctx, vodID)
 	if err != nil {
 		return nil, err
@@ -31,28 +33,18 @@ func (dl *Downloader) videoVariantPlaylist(ctx context.Context, vodID string, q 
 	return variant, nil
 }
 
-func (dl *Downloader) videoMediaPlaylist(ctx context.Context, u *unit.Unit, variant *m3u8.VariantPlaylist) (*m3u8.MediaPlaylist, error) {
-	resp, err := httputil.Do(ctx, dl.http, variant.Source, http.MethodGet, nil, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
+func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, list *m3u8.MediaPlaylist) error {
+	// variant, err := dl.videoVariantPlaylist(ctx, u.ID, u.Quality)
+	// if err != nil {
+	// 	return err
+	// }
 
-	list, err := m3u8.ParseMediaPlaylist(resp.Body, variant.Source)
-	if err != nil {
-		return nil, err
-	}
+	// list, err := dl.fetchMediaPlaylist(ctx, variant)
+	// if err := list.Truncate(u.Start, u.End); err != nil {
+	// 	return err
+	// }
 
 	if err := list.Truncate(u.Start, u.End); err != nil {
-		return nil, err
-	}
-
-	return list, nil
-}
-
-func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, variant *m3u8.VariantPlaylist) error {
-	list, err := dl.videoMediaPlaylist(ctx, u, variant)
-	if err != nil {
 		return err
 	}
 
@@ -72,10 +64,6 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, variant *
 	depth := make(chan struct{}, dl.transfer.MaxReadAheadPerUnit)
 
 	g, ctx := errgroup.WithContext(ctx)
-
-	if err := u.EnforceWriter(list.Segments[0].URI); err != nil {
-		return err
-	}
 
 	for i := 0; i < dl.transfer.MaxWorkersPerUnit; i++ {
 		g.Go(func() error {

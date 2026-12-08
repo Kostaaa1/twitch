@@ -116,9 +116,15 @@ func (l *MediaPlaylist) parsePlaylistMap(value string) error {
 }
 
 func (l *MediaPlaylist) parseExtInf(r *bufio.Reader, line string) error {
-	trimmed := line[:len(line)-1]
+	// trimmed := line[:len(line)-1]
 
-	seconds, err := strconv.ParseFloat(trimmed, 64)
+	commaIdx := strings.LastIndex(line, ",")
+	if commaIdx != -1 {
+	}
+
+	f64 := line[:commaIdx-1]
+
+	seconds, err := strconv.ParseFloat(f64, 64)
 	if err != nil {
 		return err
 	}

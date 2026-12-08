@@ -8,16 +8,17 @@ import (
 )
 
 type VideoSort string
-type VideoBroadcastType string
+type VideoBroadcastKind string
 
 const (
-	SortTime           VideoSort          = "TIME"
-	SortViews          VideoSort          = "VIEWS"
-	SortTrending       VideoSort          = "TRENDING"
-	VideoTypeAll       VideoBroadcastType = "ALL"       // Past broadcasts
-	VideoTypeArchive   VideoBroadcastType = "ARCHIVE"   // Past broadcasts
-	VideoTypeHighlight VideoBroadcastType = "HIGHLIGHT" // Highlights
-	VideoTypeUpload    VideoBroadcastType = "UPLOAD"    // Uploads
+	SortTime     VideoSort = "TIME"
+	SortViews    VideoSort = "VIEWS"
+	SortTrending VideoSort = "TRENDING"
+
+	VideoKindAll       VideoBroadcastKind = "ALL"       // Past broadcasts
+	VideoKindArchive   VideoBroadcastKind = "ARCHIVE"   // Past broadcasts
+	VideoKindHighlight VideoBroadcastKind = "HIGHLIGHT" // Highlights
+	VideoKindUpload    VideoBroadcastKind = "UPLOAD"    // Uploads
 )
 
 // playbackAccessTokenQuery is shared by stream and video access token requests;
@@ -111,7 +112,7 @@ func (tw *Client) VideoMetadata(ctx context.Context, vodID string) (*VideoMetada
 type FilterableVideoTowerArgs struct {
 	Limit           int
 	Channel         string
-	BroadcasterType VideoBroadcastType
+	BroadcasterType VideoBroadcastKind
 	VideoSort       VideoSort
 }
 
@@ -127,8 +128,8 @@ func (args *FilterableVideoTowerArgs) Validate() error {
 
 	switch args.BroadcasterType {
 	case "":
-		args.BroadcasterType = VideoTypeArchive
-	case VideoTypeArchive, VideoTypeHighlight, VideoTypeUpload:
+		args.BroadcasterType = VideoKindArchive
+	case VideoKindArchive, VideoKindHighlight, VideoKindUpload:
 	default:
 		return fmt.Errorf("invalid broadcast type %q: must be one of archive, highlight, upload", args.BroadcasterType)
 	}

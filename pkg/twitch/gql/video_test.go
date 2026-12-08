@@ -23,7 +23,7 @@ func TestFilterableVideoTower_Videos(t *testing.T) {
 	gql := New(http.DefaultClient)
 	ctx := context.Background()
 
-	types := []VideoBroadcastType{VideoTypeAll, VideoTypeArchive, VideoTypeHighlight, VideoTypeUpload}
+	types := []VideoBroadcastKind{VideoKindAll, VideoKindArchive, VideoKindHighlight, VideoKindUpload}
 	sorts := []VideoSort{SortTime, SortViews}
 
 	for _, bt := range types {

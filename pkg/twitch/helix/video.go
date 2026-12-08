@@ -42,7 +42,7 @@ type Video struct {
 
 type videoPeriod string
 type VideoSort string
-type VideoBroadcastType string
+type VideoBroadcastKind string
 
 const (
 	PeriodAll   videoPeriod = "all"
@@ -54,10 +54,10 @@ const (
 	SortTrending VideoSort = "trending"
 	SortViews    VideoSort = "views"
 
-	VideoTypeAll       VideoBroadcastType = "all"
-	VideoTypeArchive   VideoBroadcastType = "archive"
-	VideoTypeHighlight VideoBroadcastType = "highlight"
-	VideoTypeUpload    VideoBroadcastType = "upload"
+	VideoKindAll       VideoBroadcastKind = "all"
+	VideoKindArchive   VideoBroadcastKind = "archive"
+	VideoKindHighlight VideoBroadcastKind = "highlight"
+	VideoKindUpload    VideoBroadcastKind = "upload"
 )
 
 type video struct {
@@ -78,7 +78,7 @@ func (s *video) Sort(p VideoSort) *video {
 	s.values.Add("sort", string(p))
 	return s
 }
-func (s *video) Type(p VideoBroadcastType) *video {
+func (s *video) Type(p VideoBroadcastKind) *video {
 	s.values.Add("type", string(p))
 	return s
 }

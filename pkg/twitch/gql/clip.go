@@ -25,6 +25,15 @@ func (a *ClipsCardsUserArgs) Validate() error {
 	if a.Limit > 100 {
 		return errors.New("limit value must be between 1 and 100")
 	}
+
+	switch a.Filter {
+	case "":
+		a.Filter = AllTime
+	case AllTime, LastDay, LastMonth, LastWeek:
+	default:
+		return fmt.Errorf("invalid clip filter %q: must be one of archive, highlight, upload", a.Filter)
+	}
+
 	return nil
 }
 

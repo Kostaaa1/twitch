@@ -43,7 +43,7 @@ func segmentSuffix(segURL string) string {
 func (u *Unit) Candidates(segURL string) ([]string, bool) {
 	candidates := make([]string, 0)
 
-	recovering := u.Type == KindVOD &&
+	recovering := u.Kind == KindVOD &&
 		u.UnmuteFailStreak.Load() <= maxUnmuteFailStreak &&
 		segmentSuffix(segURL) == "-muted"
 
