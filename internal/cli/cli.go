@@ -9,6 +9,7 @@ import (
 
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/pkg/kick"
+	"github.com/Kostaaa1/twitch/pkg/spinner"
 	"github.com/google/uuid"
 )
 
@@ -56,29 +57,43 @@ func isKickUnit(input string) bool {
 }
 
 func handleUnitInput(
+	spinnerUnits *[]*spinner.Unit,
 	units *[]interface{},
-	in string,
+	input string,
 	quality string,
 	start, end time.Duration,
 	dirPath string,
 ) {
-	var u interface{}
-	if isKickUnit(in) {
-		u = kick.NewUnit(
-			in,
+	if isKickUnit(input) {
+		u := kick.NewUnit(
+			input,
 			quality,
 			kick.WithTimestamps(start, end),
 			kick.WithPathname(dirPath),
 		)
+		*units = append(*units, u)
 	} else {
-		u = unit.New(
-			in,
+		u, err := unit.New(
+			input,
 			unit.WithQuality(quality),
 			unit.WithTimestamps(start, end),
 			unit.WithPath(dirPath),
 		)
+		if err != nil {
+			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
+				ID:    "",
+				Label: "",
+				Err:   err,
+			})
+		} else {
+			*units = append(*units, u)
+			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
+				ID:    u.ID.String(),
+				Label: u.Target,
+			})
+		}
+
 	}
-	*units = append(*units, u)
 }
 
 func parseUnitsFile(path string) ([]*Unit, error) {
@@ -86,30 +101,26 @@ func parseUnitsFile(path string) ([]*Unit, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	var units []*Unit
 	if err := json.Unmarshal(b, &units); err != nil {
 		return nil, err
 	}
-
 	return units, nil
 }
 
 func sort(units []interface{}) ([]*unit.Unit, []*kick.Unit) {
 	twitchUnits := make([]*unit.Unit, 0)
 	kickUnits := make([]*kick.Unit, 0)
-
 	for _, u := range units {
-		if unit, ok := u.(*unit.Unit); ok {
-			twitchUnits = append(twitchUnits, unit)
+		if u, ok := u.(*unit.Unit); ok {
+			twitchUnits = append(twitchUnits, u)
 			continue
 		}
-		if unit, ok := u.(*kick.Unit); ok {
-			kickUnits = append(kickUnits, unit)
+		if u, ok := u.(*kick.Unit); ok {
+			kickUnits = append(kickUnits, u)
 			continue
 		}
 	}
-
 	return twitchUnits, kickUnits
 }
 
@@ -120,27 +131,28 @@ type ParseUnit struct {
 	DirPath    string
 }
 
-func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, error) {
+func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, []*spinner.Unit, error) {
 	units := make([]interface{}, 0)
+	spinnerUnits := make([]*spinner.Unit, 0)
 
 	for _, input := range pu.Inputs {
 		if filepath.Ext(input) != "" {
 			inputUnits, err := parseUnitsFile(input)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			for _, unit := range inputUnits {
 				if unit.Output == "" {
 					unit.Output = pu.DirPath
 				}
-				handleUnitInput(&units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output)
+				handleUnitInput(&spinnerUnits, &units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output)
 			}
 		} else {
-			handleUnitInput(&units, input, pu.Quality, pu.Start, pu.End, pu.DirPath)
+			handleUnitInput(&spinnerUnits, &units, input, pu.Quality, pu.Start, pu.End, pu.DirPath)
 		}
 	}
 
 	twitch, kick := sort(units)
 
-	return twitch, kick, nil
+	return twitch, kick, spinnerUnits, nil
 }

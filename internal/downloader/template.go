@@ -34,8 +34,8 @@ func (dl *Downloader) parse(u *unit.Unit, info *gql.MediaInfo, p string) string 
 		return info.Channel
 	case "title":
 		return info.Title
-	case "id", "slug":
-		return u.ID
+	case "id", "slug", "target":
+		return u.Target
 	case "quality":
 		return u.Quality.String()
 	case "date":

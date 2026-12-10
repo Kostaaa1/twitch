@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -75,7 +74,7 @@ func runTwitchEventSub(
 			KeepaliveSeconds: 30,
 			OnNotification: func(msg eventsub.EventSubMessage) {
 				for _, unit := range units {
-					if msg.Payload.Event.BroadcasterUserLogin == unit.ID {
+					if msg.Payload.Event.BroadcasterUserLogin == unit.Target {
 						switch msg.Metadata.SubscriptionType {
 						case eventsub.StreamOnline:
 							// start downloading
@@ -105,7 +104,7 @@ func runTwitchEventSub(
 	// }
 
 	for _, unit := range units {
-		user, err := helix.Users().UserLogin(unit.ID).Run(ctx)
+		user, err := helix.Users().UserLogin(unit.Target).Run(ctx)
 		if err != nil {
 			return err
 		}
@@ -134,61 +133,60 @@ func runTwitchEventSub(
 	return e.Wait()
 }
 
-func initSpinner(
-	ctx context.Context,
-	cancel context.CancelFunc,
-	kickDl *kick.Downloader,
-	twitchUnits []*unit.Unit,
-	kickUnits []*kick.Unit,
-) *spinner.Model {
-	spin := spinner.New(
-		ctx,
-		spinner.WithCancelFunc(cancel),
-		spinner.WithUnits(twitchUnits),
-		spinner.WithUnits(kickUnits),
-	)
+// func initSpinner(
+// 	ctx context.Context,
+// 	cancel context.CancelFunc,
+// 	kickDl *kick.Downloader,
+// 	units []*spinner.Unit,
+// 	// twitchUnits []*unit.Unit,
+// 	// kickUnits []*kick.Unit,
+// ) *spinner.Model {
+// 	spin := spinner.New(
+// 		ctx,
+// 		spinner.WithCancelFunc(cancel),
+// 		spinner.WithUnits(units),
+// 	)
 
-	// TODO: switch to twitchunits
-	kickDl.SetProgressNotifier(func(pm kick.Progress) {
-		ctxErr := ctx.Err()
-		if ctxErr != nil {
-			if errors.Is(ctxErr, context.Canceled) {
-				return
-			}
-			pm.Error = errors.Join(pm.Error, ctxErr)
-		}
-		spin.Send(spinner.Message{
-			ID:    pm.ID,
-			Label: pm.Label,
-			Bytes: pm.Bytes,
-			Error: pm.Error,
-			Done:  pm.Done,
-		})
-	})
+// for _, u := range twitchUnits {
+// 	u.SetProgressNotifier(func(pm unit.Progress) {
+// 		ctxErr := ctx.Err()
+// 		if ctxErr != nil {
+// 			if errors.Is(ctxErr, context.Canceled) {
+// 				return
+// 			}
+// 			pm.Error = errors.Join(pm.Error, ctxErr)
+// 		}
+// 		spin.Send(spinner.Message{
+// 			ID:    pm.ID,
+// 			Label: pm.Label,
+// 			Bytes: pm.Bytes,
+// 			Error: pm.Error,
+// 			Done:  pm.Done,
+// 		})
+// 	})
+// }
 
-	for _, u := range twitchUnits {
-		u.SetProgressNotifier(func(pm unit.Progress) {
-			ctxErr := ctx.Err()
-			if ctxErr != nil {
-				if errors.Is(ctxErr, context.Canceled) {
-					return
-				}
-				pm.Error = errors.Join(pm.Error, ctxErr)
-			}
-			spin.Send(spinner.Message{
-				ID:    pm.ID,
-				Label: pm.Label,
-				Bytes: pm.Bytes,
-				Error: pm.Error,
-				Done:  pm.Done,
-			})
-		})
-	}
+// kickDl.SetProgressNotifier(func(pm kick.Progress) {
+// 	ctxErr := ctx.Err()
+// 	if ctxErr != nil {
+// 		if errors.Is(ctxErr, context.Canceled) {
+// 			return
+// 		}
+// 		pm.Error = errors.Join(pm.Error, ctxErr)
+// 	}
+// 	spin.Send(spinner.Message{
+// 		ID:    pm.ID,
+// 		Label: pm.Label,
+// 		Bytes: pm.Bytes,
+// 		Error: pm.Error,
+// 		Done:  pm.Done,
+// 	})
+// })
 
-	return spin
-}
+// 	return spin
+// }
 
-func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*unit.Unit, error) {
+func collectChannelUnits(ctx context.Context, gqlClient *gql.Client) ([]*unit.Unit, error) {
 	units := make([]*unit.Unit, 0)
 
 	for _, channel := range channels {
@@ -202,13 +200,19 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*uni
 			if err != nil {
 				return nil, err
 			}
+
 			for _, vod := range data.User.Videos.Edges {
-				units = append(units, unit.New(
+				u, err := unit.New(
 					vod.Node.ID,
 					unit.WithQuality(quality),
 					unit.WithTimestamps(start, end),
 					unit.WithPath(dirPath),
-				))
+				)
+
+				if err != nil {
+				}
+
+				units = append(units, u)
 			}
 		}
 
@@ -221,12 +225,16 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*uni
 			if err != nil {
 				return nil, err
 			}
+
 			for _, clip := range data.User.Clips.Edges {
-				units = append(units, unit.New(
+				u, err := unit.New(
 					clip.Node.Slug,
 					unit.WithQuality(quality),
 					unit.WithPath(dirPath),
-				))
+				)
+				if err != nil {
+				}
+				units = append(units, u)
 			}
 		}
 	}
@@ -237,9 +245,19 @@ func collectUnitsForChannels(ctx context.Context, gqlClient *gql.Client) ([]*uni
 func runProcess(
 	cfg *config.Config,
 	httpClient *http.Client,
-	twitchUnits []*unit.Unit,
-	kickUnits []*kick.Unit,
+	args []string,
 ) error {
+	twitchUnits, kickUnits, spinnerUnits, err := cli.ParseUnits(cli.ParseUnit{
+		Inputs:  args,
+		Quality: quality,
+		Start:   start,
+		End:     end,
+		DirPath: dirPath,
+	})
+	if err != nil {
+		return err
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -248,7 +266,7 @@ func runProcess(
 	kickDl := kick.New()
 
 	if len(channels) > 0 {
-		collected, err := collectUnitsForChannels(ctx, gqlClient)
+		collected, err := collectChannelUnits(ctx, gqlClient)
 		if err != nil {
 			return err
 		}
@@ -258,7 +276,25 @@ func runProcess(
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
 	if cfg.Downloader.Spinner.Enabled && (len(twitchUnits) > 0 || len(kickUnits) > 0) {
-		spin := initSpinner(ctx, cancel, kickDl, twitchUnits, kickUnits)
+		// spin := initSpinner(ctx, cancel, kickDl, twitchUnits, kickUnits)
+		// spinnerUnits := make([]*spinner.Unit, 0)
+
+		spin := spinner.New(
+			ctx,
+			spinnerUnits,
+			spinner.WithCancelFunc(cancel),
+		)
+
+		twitchDl.SetProgressNotifier(func(p downloader.Progress) {
+			spin.Send(spinner.Message{
+				ID:    p.ID,
+				Label: p.Label,
+				Bytes: p.Bytes,
+				Error: p.Error,
+				Done:  p.Done,
+			})
+		})
+
 		mainGroup.Go(func() error {
 			defer cancel()
 			return spin.Run()
@@ -330,18 +366,7 @@ func runDownloadCmd(args []string) error {
 		),
 	}
 
-	twitchUnits, kickUnits, err := cli.ParseUnits(cli.ParseUnit{
-		Inputs:  args,
-		Quality: quality,
-		Start:   start,
-		End:     end,
-		DirPath: dirPath,
-	})
-	if err != nil {
-		return err
-	}
-
-	return runProcess(cfg, httpClient, twitchUnits, kickUnits)
+	return runProcess(cfg, httpClient, args)
 }
 
 var cmd = &cobra.Command{

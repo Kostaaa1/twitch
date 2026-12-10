@@ -34,20 +34,9 @@ func (dl *Downloader) videoVariantPlaylist(
 }
 
 func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, list *m3u8.MediaPlaylist) error {
-	// variant, err := dl.videoVariantPlaylist(ctx, u.ID, u.Quality)
-	// if err != nil {
-	// 	return err
-	// }
-
-	// list, err := dl.fetchMediaPlaylist(ctx, variant)
-	// if err := list.Truncate(u.Start, u.End); err != nil {
-	// 	return err
-	// }
-
 	if err := list.Truncate(u.Start, u.End); err != nil {
 		return err
 	}
-
 	if list.Map != nil && list.Map.URI != "" {
 		if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
 			return err
@@ -110,12 +99,14 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, list *m3u
 			}
 
 			select {
-			case <-ctx.Done():
-				return ctx.Err()
 			case b := <-results[i]:
-				if _, err := u.Write(b); err != nil {
+				n, err := u.Writer().Write(b)
+				if err != nil {
 					return err
 				}
+				dl.notifyProgress(u, int64(n))
+			case <-ctx.Done():
+				return ctx.Err()
 			}
 		}
 

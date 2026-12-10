@@ -24,21 +24,16 @@ type Message struct {
 	Done  bool
 }
 
-type unit struct {
-	id        string
-	label     string
-	err       error
+type Unit struct {
+	ID    string
+	Label string
+	Err   error
+
 	byteCount float64
 	estimated time.Time
 	startTime time.Time
 	elapsed   time.Duration
 	done      bool
-}
-
-type UnitProvider interface {
-	GetID() string
-	GetLabel() string
-	GetError() error
 }
 
 type Model struct {
@@ -47,23 +42,23 @@ type Model struct {
 	spinner   spinner.Model
 	width     int
 	program   *tea.Program
-	units     []*unit
 	exiting   bool
 	doneCount int
 	channel   chan Message
+	units     []*Unit
 }
 
 func (m *Model) Send(msg Message) {
 	m.channel <- msg
 }
 
-func (m *Model) markDone(u *unit, err error) {
+func (m *Model) markDone(u *Unit, err error) {
 	if u.done {
 		return
 	}
 	m.doneCount++
 	u.done = true
-	u.err = err
+	u.Err = err
 }
 
 type spinnerOpts func(m *Model)
@@ -74,25 +69,9 @@ func WithCancelFunc(cancel context.CancelFunc) spinnerOpts {
 	}
 }
 
-func WithUnits[T UnitProvider](units []T) spinnerOpts {
-	return func(m *Model) {
-		for _, u := range units {
-			newunit := &unit{
-				id:    u.GetID(),
-				label: u.GetLabel(),
-				err:   u.GetError(),
-			}
-			if newunit.err != nil {
-				m.markDone(newunit, newunit.err)
-			}
-			m.units = append(m.units, newunit)
-		}
-	}
-}
-
 func (m *Model) isDone() bool { return len(m.units) == m.doneCount }
 
-func New(ctx context.Context, opts ...spinnerOpts) *Model {
+func New(ctx context.Context, units []*Unit, opts ...spinnerOpts) *Model {
 	s := spinner.New()
 	s.Spinner = spinner.Dot
 	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
@@ -102,7 +81,13 @@ func New(ctx context.Context, opts ...spinnerOpts) *Model {
 		spinner:   s,
 		doneCount: 0,
 		channel:   make(chan Message),
-		units:     make([]*unit, 0),
+		units:     units,
+	}
+
+	for _, u := range units {
+		if u.Err != nil {
+			m.markDone(u, u.Err)
+		}
 	}
 
 	for _, opt := range opts {
@@ -168,17 +153,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) updateModelUnit(msg Message) {
 	for i := 0; i < len(m.units); i++ {
-		unit := m.units[i]
-		if unit.id == msg.ID {
-			unit.label = msg.Label
+		Unit := m.units[i]
+		if Unit.ID == msg.ID {
+			Unit.Label = msg.Label
 
-			unit.byteCount += float64(msg.Bytes)
-			if unit.startTime.IsZero() {
-				unit.startTime = time.Now()
+			Unit.byteCount += float64(msg.Bytes)
+			if Unit.startTime.IsZero() {
+				Unit.startTime = time.Now()
 			}
 
 			if msg.Error != nil || msg.Done {
-				m.markDone(unit, msg.Error)
+				m.markDone(Unit, msg.Error)
 			}
 		}
 	}
@@ -186,8 +171,8 @@ func (m *Model) updateModelUnit(msg Message) {
 
 func (m Model) View() string {
 	var str strings.Builder
-	for _, unit := range m.units {
-		str.WriteString(m.displayUnit(unit))
+	for _, Unit := range m.units {
+		str.WriteString(m.displayUnit(Unit))
 	}
 
 	style := lipgloss.NewStyle()
@@ -199,13 +184,11 @@ func (m Model) View() string {
 }
 
 func (m *Model) Run() error {
-	defer close(m.channel)
-
+	// defer close(m.channel)
 	m.program = tea.NewProgram(m)
 	if _, err := m.program.Run(); err != nil {
 		return err
 	}
-
 	return nil
 }
 
@@ -219,9 +202,9 @@ func (m *Model) exit() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) updateTime() {
-	for _, unit := range m.units {
-		if !unit.done && unit.byteCount > 0 {
-			unit.elapsed = time.Since(unit.startTime)
+	for _, Unit := range m.units {
+		if !Unit.done && Unit.byteCount > 0 {
+			Unit.elapsed = time.Since(Unit.startTime)
 		}
 	}
 }
@@ -252,19 +235,19 @@ func progressMsg(total float64, elapsed time.Duration) string {
 	)
 }
 
-func (m Model) displayUnit(u *unit) string {
+func (m Model) displayUnit(u *Unit) string {
 	if m.width == 0 {
 		return ""
 	}
 
-	label := m.spinner.Style.Render(u.label)
+	label := m.spinner.Style.Render(u.Label)
 
 	var str strings.Builder
-	if u.err != nil {
+	if u.Err != nil {
 		str.WriteString("❌ ")
 		str.WriteString(label)
 		str.WriteString("\n")
-		str.WriteString(mutedStyle.PaddingLeft(3).Render(u.err.Error()))
+		str.WriteString(mutedStyle.PaddingLeft(3).Render(u.Err.Error()))
 		str.WriteString("\n")
 		return str.String()
 	}

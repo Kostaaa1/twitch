@@ -49,6 +49,11 @@ type Downloader struct {
 	retryMuteSeg bool
 	transfer     *Transfer
 	templates    *FilenameTemplate
+	notifyFn     func(Progress)
+}
+
+func (u *Downloader) SetProgressNotifier(fn func(Progress)) {
+	u.notifyFn = fn
 }
 
 type downloaderOptFn func(dl *Downloader)
@@ -93,13 +98,13 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 
 	switch u.Kind {
 	case unit.KindClip:
-		clipSrc, err := dl.ClipSourceURL(ctx, u.ID, u.Quality)
+		clipSrc, err := dl.ClipSourceURL(ctx, u.Target, u.Quality)
 		if err != nil {
 			return nil, err
 		}
 		src.ClipSourceURL = clipSrc
 	case unit.KindLivestream:
-		variant, err := dl.streamVariantPlaylist(ctx, u.ID, u.Quality)
+		variant, err := dl.streamVariantPlaylist(ctx, u.Target, u.Quality)
 		if err != nil {
 			return nil, err
 		}
@@ -110,7 +115,7 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 		src.StreamVariantList = variant
 		src.StreamMediaList = media
 	case unit.KindVOD:
-		variant, err := dl.videoVariantPlaylist(ctx, u.ID, u.Quality)
+		variant, err := dl.videoVariantPlaylist(ctx, u.Target, u.Quality)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +131,7 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 }
 
 func (dl *Downloader) unitFilenameFromTemplate(ctx context.Context, u *unit.Unit) (string, error) {
-	info, err := dl.gql.MediaInfo(ctx, u.ID, gql.MediaKind(u.Kind.String()))
+	info, err := dl.gql.MediaInfo(ctx, u.Target, gql.MediaKind(u.Kind.String()))
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch media info needed for filename: %v", err)
 	}
@@ -219,40 +224,39 @@ func (dl *Downloader) fetchMediaPlaylist(ctx context.Context, list *m3u8.Variant
 	return m3u8.ParseMediaPlaylist(resp.Body, list.Source)
 }
 
-func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
-	defer u.NotifyDone()
-
-	if u.Error != nil {
-		return u.Error
-	}
+func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
+	defer func() {
+		if err != nil {
+			dl.notifyError(u, err)
+		} else {
+			dl.notifyDone(u)
+		}
+	}()
 
 	src, err := dl.ResolveMediaSource(ctx, u)
 	if err != nil {
-		u.Error = err
 		return err
 	}
 
 	if u.Writer() == nil {
 		f, err := dl.openFile(ctx, u, src)
 		if err != nil {
-			u.Error = err
 			return err
 		}
 		defer f.Close()
-
 		u.SetWriter(f)
 	}
 
 	switch u.Kind {
 	case unit.KindClip:
-		u.Error = dl.downloadClip(ctx, u, src.ClipSourceURL)
+		return dl.downloadClip(ctx, u, src.ClipSourceURL)
 	case unit.KindVOD:
-		u.Error = dl.downloadVideo(ctx, u, src.VideoMediaList)
+		return dl.downloadVideo(ctx, u, src.VideoMediaList)
 	case unit.KindLivestream:
-		u.Error = dl.recordLivestream(ctx, u, src.StreamVariantList)
+		return dl.recordLivestream(ctx, u, src.StreamVariantList)
 	}
 
-	return u.Error
+	return nil
 }
 
 func (dl *Downloader) fetchCopySeg(ctx context.Context, u *unit.Unit, segURL string) error {
@@ -262,9 +266,11 @@ func (dl *Downloader) fetchCopySeg(ctx context.Context, u *unit.Unit, segURL str
 	}
 	defer r.Close()
 
-	if _, err := u.Copy(r); err != nil {
+	n, err := io.Copy(u.Writer(), r)
+	if err != nil {
 		return err
 	}
+	dl.notifyProgress(u, n)
 
 	return nil
 }
