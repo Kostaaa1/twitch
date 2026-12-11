@@ -9,9 +9,9 @@ import (
 type testCase struct {
 	input           string
 	inputQuality    string
-	expectedID      string
+	expectedTarget  string
 	expectedQuality QualityKind
-	expectedType    MediaKind
+	expectedKind    MediaKind
 	expectStart     bool
 }
 
@@ -22,48 +22,45 @@ func TestUnits(t *testing.T) {
 		{
 			input:           "https://www.twitch.tv/stableronaldo",
 			inputQuality:    "",
-			expectedID:      "stableronaldo",
-			expectedType:    KindLivestream,
+			expectedTarget:  "stableronaldo",
+			expectedKind:    KindLivestream,
 			expectedQuality: Quality1080p60,
 		},
 		{
-			input:        "https://www.twitch.tv/mizkif/clip/BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc?filter=clips&range=7d&sort=time",
-			expectedID:   "BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc",
-			expectedType: KindClip,
+			input:          "https://www.twitch.tv/mizkif/clip/BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc?filter=clips&range=7d&sort=time",
+			expectedTarget: "BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc",
+			expectedKind:   KindClip,
 		},
 		{
 			input:           "https://www.twitch.tv/videos/2587289805?filter=archives&sort=time",
-			expectedID:      "2587289805",
-			expectedType:    KindVOD,
+			expectedTarget:  "2587289805",
+			expectedKind:    KindVOD,
 			inputQuality:    "160p60",
 			expectedQuality: Quality160p30,
 		},
 		{
-			input:        "https://www.twitch.tv/videos/2587289805?t=6h50m30s",
-			expectedID:   "2587289805",
-			expectStart:  true,
-			expectedType: KindVOD,
+			input:          "https://www.twitch.tv/videos/2587289805?t=6h50m30s",
+			expectedTarget: "2587289805",
+			expectStart:    true,
+			expectedKind:   KindVOD,
 		},
 	}
 
 	for _, tc := range testCases {
-		var unit *Unit
-
-		switch {
-		case tc.inputQuality != "":
-			unit = New(tc.input, WithQuality(tc.inputQuality))
-		default:
-			unit = New(tc.input)
+		var opts []unitOption
+		if tc.inputQuality != "" {
+			opts = append(opts, WithQuality(tc.inputQuality))
 		}
 
-		require.NoError(t, unit.Error)
-		require.Equal(t, unit.ID, tc.expectedID)
-		require.Equal(t, unit.Kind, tc.expectedType)
+		unit, err := New(tc.input, opts...)
+		require.NoError(t, err)
+		require.Equal(t, tc.expectedTarget, unit.Target)
+		require.Equal(t, tc.expectedKind, unit.Kind)
 
 		if tc.inputQuality != "" {
-			require.Equal(t, unit.Quality, tc.expectedQuality)
+			require.Equal(t, tc.expectedQuality, unit.Quality)
 		} else {
-			require.Equal(t, unit.Quality, Quality1080p60)
+			require.Equal(t, Quality1080p60, unit.Quality)
 		}
 
 		if tc.expectStart {

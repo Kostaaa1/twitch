@@ -43,13 +43,14 @@ func defaultTransfer() *Transfer {
 }
 
 type Downloader struct {
-	gql          *gql.Client
-	http         *http.Client
-	usher        *usher.Client
-	retryMuteSeg bool
-	transfer     *Transfer
-	templates    *FilenameTemplate
-	notifyFn     func(Progress)
+	gql               *gql.Client
+	http              *http.Client
+	usher             *usher.Client
+	retryMuteSeg      bool
+	disabledOverwrite bool
+	transfer          *Transfer
+	templates         *FilenameTemplate
+	notifyFn          func(Progress)
 }
 
 func (u *Downloader) SetProgressNotifier(fn func(Progress)) {
@@ -108,7 +109,7 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 		if err != nil {
 			return nil, err
 		}
-		media, err := dl.fetchMediaPlaylist(ctx, variant)
+		media, err := dl.fetchMediaPlaylist(ctx, variant.Source)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +120,7 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 		if err != nil {
 			return nil, err
 		}
-		media, err := dl.fetchMediaPlaylist(ctx, variant)
+		media, err := dl.fetchMediaPlaylist(ctx, variant.Source)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +157,7 @@ func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *MediaSour
 		return nil, err
 	}
 
-	path := filepath.Join(u.Dir, filename+ext)
+	path := filepath.Join(u.Dir(), filename+ext)
 	dir, filename := filepath.Split(path)
 	filename = fileutil.SanitizeFilename(filename)
 
@@ -166,7 +167,13 @@ func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *MediaSour
 		return nil, err
 	}
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
+	flags := os.O_WRONLY
+	flags |= os.O_CREATE
+	// if dl.disabledOverwrite {
+	flags |= os.O_EXCL
+	// }
+
+	f, err := os.OpenFile(path, flags, 0644)
 	if errors.Is(err, fs.ErrExist) {
 		return nil, fmt.Errorf("file already exists: %s", path)
 	}
@@ -205,23 +212,22 @@ func unitFileExt(u *unit.Unit, src *MediaSource) (string, error) {
 	}
 }
 
-func (dl *Downloader) fetchMediaPlaylist(ctx context.Context, list *m3u8.VariantPlaylist) (*m3u8.MediaPlaylist, error) {
-	resp, err := httputil.Do(ctx, dl.http, list.Source, http.MethodGet, nil, nil)
+func (dl *Downloader) fetchMediaPlaylist(ctx context.Context, src string) (*m3u8.MediaPlaylist, error) {
+	resp, err := httputil.Do(ctx, dl.http, src, http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
 	code := resp.StatusCode
-
 	if code < 200 || code >= 300 {
 		if code == http.StatusNotFound {
-			return nil, fmt.Errorf("failed to fetch media playlist: not found: source=%s", list.Source)
+			return nil, fmt.Errorf("failed to fetch media playlist: not found: source=%s", src)
 		}
-		return nil, fmt.Errorf("failed to fetch media playlist: non-success code: source=%s code=%d", list.Source, code)
+		return nil, fmt.Errorf("failed to fetch media playlist: non-success code: source=%s code=%d", src, code)
 	}
 
-	return m3u8.ParseMediaPlaylist(resp.Body, list.Source)
+	return m3u8.ParseMediaPlaylist(resp.Body, src)
 }
 
 func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
@@ -291,12 +297,14 @@ func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL str
 				resp.Body.Close()
 				continue
 			}
+
 			b, err := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			if err != nil {
-				return nil, fmt.Errorf("failed to read the error response: %v", err)
+				return nil, fmt.Errorf("failed to read the body for invalid status code: url=%s error=%v", candidate, err)
 			}
-			return nil, fmt.Errorf("failed to fetch segment - invalid status code %d: response: %s", code, string(b))
+
+			return nil, fmt.Errorf("failed to fetch segment - invalid status: url=%s code=%d response=%s", candidate, code, string(b))
 		}
 
 		if recovering {

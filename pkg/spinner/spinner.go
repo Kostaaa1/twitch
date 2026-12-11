@@ -49,7 +49,10 @@ type Model struct {
 }
 
 func (m *Model) Send(msg Message) {
-	m.channel <- msg
+	select {
+	case m.channel <- msg:
+	case <-m.ctx.Done():
+	}
 }
 
 func (m *Model) markDone(u *Unit, err error) {
@@ -69,7 +72,9 @@ func WithCancelFunc(cancel context.CancelFunc) spinnerOpts {
 	}
 }
 
-func (m *Model) isDone() bool { return len(m.units) == m.doneCount }
+func (m *Model) isDone() bool {
+	return len(m.units) == m.doneCount
+}
 
 func New(ctx context.Context, units []*Unit, opts ...spinnerOpts) *Model {
 	s := spinner.New()
@@ -131,14 +136,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 			case Message:
 				m.updateModelUnit(msg)
-
 				var cmd tea.Cmd
 				m.spinner, cmd = m.spinner.Update(msg)
-
 				if m.isDone() {
 					return m.exit()
 				}
-
 				return m, tea.Batch(cmd, m.waitForMsg())
 
 			default:
@@ -153,17 +155,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) updateModelUnit(msg Message) {
 	for i := 0; i < len(m.units); i++ {
-		Unit := m.units[i]
-		if Unit.ID == msg.ID {
-			Unit.Label = msg.Label
-
-			Unit.byteCount += float64(msg.Bytes)
-			if Unit.startTime.IsZero() {
-				Unit.startTime = time.Now()
+		unit := m.units[i]
+		if unit.ID == msg.ID {
+			unit.Label = msg.Label
+			unit.byteCount += float64(msg.Bytes)
+			if unit.startTime.IsZero() {
+				unit.startTime = time.Now()
 			}
-
+			unit.elapsed = time.Since(unit.startTime)
 			if msg.Error != nil || msg.Done {
-				m.markDone(Unit, msg.Error)
+				m.markDone(unit, msg.Error)
 			}
 		}
 	}
@@ -174,17 +175,15 @@ func (m Model) View() string {
 	for _, Unit := range m.units {
 		str.WriteString(m.displayUnit(Unit))
 	}
-
 	style := lipgloss.NewStyle()
 	if m.width > 0 {
 		style = style.Width(m.width)
 	}
-
 	return style.Render(str.String())
 }
 
 func (m *Model) Run() error {
-	// defer close(m.channel)
+	defer close(m.channel)
 	m.program = tea.NewProgram(m)
 	if _, err := m.program.Run(); err != nil {
 		return err
@@ -202,17 +201,17 @@ func (m *Model) exit() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) updateTime() {
-	for _, Unit := range m.units {
-		if !Unit.done && Unit.byteCount > 0 {
-			Unit.elapsed = time.Since(Unit.startTime)
+	for _, unit := range m.units {
+		if !unit.done && unit.byteCount > 0 {
+			unit.elapsed = time.Since(unit.startTime)
 		}
 	}
 }
 
 func downloadSpeedMBs(bytes float64, elapsed time.Duration) float64 {
 	elapsedSeconds := elapsed.Seconds()
-	if elapsedSeconds == 0 {
-		return 0
+	if elapsedSeconds < 1 {
+		elapsedSeconds = 1
 	}
 	bytesPerSecond := bytes / elapsedSeconds
 	kilobytesPerSecond := bytesPerSecond / (1024 * 1024)
@@ -227,11 +226,11 @@ func progressMsg(total float64, elapsed time.Duration) string {
 		i++
 	}
 	return fmt.Sprintf(
-		"%.1f %s . %.2f MB/s . %s",
+		"%.2f %s . %.2f MB/s . %s",
 		totalConverted,
 		sizeUnits[i],
 		downloadSpeedMBs(total, elapsed),
-		elapsed.Truncate(time.Second),
+		elapsed.Round(time.Millisecond),
 	)
 }
 

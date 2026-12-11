@@ -93,18 +93,15 @@ func (l *MediaPlaylist) parsePlaylistMap(value string) error {
 	values := strings.Split(value, ",")
 
 	for _, value := range values {
-		parts := strings.Split(value, "=")
-
-		if len(parts) != 2 {
+		idx := slices.Index(strings.Split(value, ""), "=")
+		if idx == -1 {
 			return errors.New("malformed playlist")
 		}
 
-		value, err := strconv.Unquote(parts[1])
-		if err != nil {
-			value = parts[1]
-		}
+		key := value[:idx]
+		value, _ := strconv.Unquote(value[idx+1:])
 
-		switch parts[0] {
+		switch key {
 		case "URI":
 			l.Map.URI = value
 		case "BYTERANGE":

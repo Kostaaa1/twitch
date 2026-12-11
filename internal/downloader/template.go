@@ -3,6 +3,7 @@ package downloader
 import (
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
@@ -11,7 +12,7 @@ import (
 const (
 	defaultClipTemplate   = "{channel}/clips/{date}_{slug}_{quality}"
 	defaultVODTemplate    = "{channel}/vods/{date}_{id}_{quality}"
-	defaultStreamTemplate = "{channel}/streams/{date}_{title}_{quality}"
+	defaultStreamTemplate = "{channel}/streams/{current_date}_{title}_{quality}"
 )
 
 type FilenameTemplate struct {
@@ -42,6 +43,8 @@ func (dl *Downloader) parse(u *unit.Unit, info *gql.MediaInfo, p string) string 
 		return info.CreatedAt.Format("2006-01-02")
 	case "time":
 		return info.CreatedAt.Format("15-04-05")
+	case "current_date":
+		return time.Now().Format("2006-01-02 15-04-05")
 	case "clipper":
 		return info.Clipper
 	case "stream_id":

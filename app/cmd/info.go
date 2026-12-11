@@ -35,7 +35,7 @@ func runInfoCommand(args []string) error {
 			BroadcasterType: gql.VideoKindArchive,
 			VideoSort:       gql.SortTime,
 		}
-		videos, err := c.FilterableVideoTower_Videos(ctx, args)
+		videos, err := c.FilterableVideoTowerVideos(ctx, args)
 		if err != nil {
 			return err
 		}

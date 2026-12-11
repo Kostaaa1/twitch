@@ -28,6 +28,5 @@ func (dl *Downloader) downloadClip(ctx context.Context, u *unit.Unit, srcURL str
 			return err
 		}
 	}
-
 	return nil
 }

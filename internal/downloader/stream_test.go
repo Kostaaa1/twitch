@@ -1,60 +1,74 @@
 package downloader
 
 import (
-	"fmt"
 	"testing"
 
+	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/stretchr/testify/require"
 )
 
-func TestDownloader_Stream(t *testing.T) {}
+// segs allocates new segments on every call, like parsing a freshly polled
+// playlist does: the same URI never has the same address twice.
+func segs(uris ...string) []*m3u8.Segment {
+	out := make([]*m3u8.Segment, 0, len(uris))
+	for _, uri := range uris {
+		out = append(out, &m3u8.Segment{URI: uri})
+	}
+	return out
+}
 
-func TestNewSegments(t *testing.T) {
+func seg(uri string) *m3u8.Segment { return &m3u8.Segment{URI: uri} }
+
+func segURIs(segments []*m3u8.Segment) []string {
+	out := make([]string, 0, len(segments))
+	for _, s := range segments {
+		out = append(out, s.URI)
+	}
+	return out
+}
+
+func TestSliceFrom(t *testing.T) {
 	tests := []struct {
 		name     string
-		last     string
-		playlist []string
+		last     *m3u8.Segment // nil: nothing recorded yet
+		playlist []*m3u8.Segment
 		send     []string
-		newLast  string
+		newLast  *m3u8.Segment
 	}{
-		{name: "first poll", last: "", playlist: []string{"A", "B", "C"}, send: []string{"A", "B", "C"}, newLast: "C"},
-		{name: "first poll is empty", last: "", playlist: nil, send: nil, newLast: ""},
-		{name: "one new", last: "C", playlist: []string{"B", "C", "D"}, send: []string{"D"}, newLast: "D"},
-		{name: "several new", last: "C", playlist: []string{"B", "C", "D", "E"}, send: []string{"D", "E"}, newLast: "E"},
-		{name: "nothing new", last: "C", playlist: []string{"A", "B", "C"}, send: nil, newLast: "C"},
-		{name: "empty playlist keeps position", last: "C", playlist: nil, send: nil, newLast: "C"},
-		{name: "last dropped out of the window", last: "C", playlist: []string{"F", "G", "H"}, send: []string{"F", "G", "H"}, newLast: "H"},
+		{"first poll", nil, segs("A", "B", "C"), []string{"A", "B", "C"}, seg("C")},
+		{"first poll is empty", nil, nil, []string{}, nil},
+		{"one new", seg("C"), segs("B", "C", "D"), []string{"D"}, seg("D")},
+		{"several new", seg("C"), segs("B", "C", "D", "E"), []string{"D", "E"}, seg("E")},
+		{"nothing new", seg("C"), segs("A", "B", "C"), []string{}, seg("C")},
+		{"empty playlist keeps position", seg("C"), nil, []string{}, seg("C")},
+		{"last dropped out of the window", seg("C"), segs("F", "G", "H"), []string{"F", "G", "H"}, seg("H")},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			send, newLast := sliceFrom(tc.playlist, tc.last)
-			// order matters, nil and empty are both "send nothing"
-			require.Len(t, send, len(tc.send))
-			for i := range tc.send {
-				require.Equal(t, tc.send[i], send[i])
-			}
-			require.Equal(t, tc.newLast, newLast)
+			require.Equal(t, tc.send, segURIs(send))
+			require.Equal(t, tc.newLast, newLast) // compares values, not addresses
 		})
 	}
 }
 
-func TestNewSegments_AcrossPolls(t *testing.T) {
-	polls := [][]string{
-		{"A", "B", "C"},
-		{"B", "C", "D"},
-		{"B", "C", "D"}, // nothing new
-		{},              // failed or only ads
-		{"C", "D", "E"},
-		{"H", "I"}, // missed F and G
+func TestSliceFrom_AcrossPolls(t *testing.T) {
+	polls := [][]*m3u8.Segment{
+		segs("A", "B", "C"),
+		segs("B", "C", "D"),
+		segs("B", "C", "D"), // nothing new
+		segs(),              // empty playlist
+		segs("C", "D", "E"),
+		segs("H", "I"), // missed F and G
 	}
-	last := ""
+
+	var last *m3u8.Segment
 	got := make([]string, 0)
-	for id, poll := range polls {
-		var send []string
+	for _, poll := range polls {
+		var send []*m3u8.Segment
 		send, last = sliceFrom(poll, last)
-		fmt.Printf("Got: id=%d send=%s last=%s\n", id, send, last)
-		got = append(got, send...)
+		got = append(got, segURIs(send)...)
 	}
 	require.Equal(t, []string{"A", "B", "C", "D", "E", "H", "I"}, got)
 }

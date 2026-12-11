@@ -87,7 +87,7 @@ func Default() *Config {
 			IsFFmpegEnabled: false,
 			Path:            "",
 			Spinner: Spinner{
-				Enabled:            true,
+				// Enabled:            true,
 				IncludePathInLabel: false,
 			},
 			NamingTemplates: downloader.DefaultFilenameTemplates(),

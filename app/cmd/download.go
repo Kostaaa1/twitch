@@ -13,7 +13,6 @@ import (
 	"github.com/Kostaaa1/twitch/internal/downloader"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
-	"github.com/Kostaaa1/twitch/pkg/kick"
 	"github.com/Kostaaa1/twitch/pkg/spinner"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 	"github.com/Kostaaa1/twitch/pkg/twitch/helix"
@@ -133,86 +132,26 @@ func runTwitchEventSub(
 	return e.Wait()
 }
 
-// func initSpinner(
-// 	ctx context.Context,
-// 	cancel context.CancelFunc,
-// 	kickDl *kick.Downloader,
-// 	units []*spinner.Unit,
-// 	// twitchUnits []*unit.Unit,
-// 	// kickUnits []*kick.Unit,
-// ) *spinner.Model {
-// 	spin := spinner.New(
-// 		ctx,
-// 		spinner.WithCancelFunc(cancel),
-// 		spinner.WithUnits(units),
-// 	)
-
-// for _, u := range twitchUnits {
-// 	u.SetProgressNotifier(func(pm unit.Progress) {
-// 		ctxErr := ctx.Err()
-// 		if ctxErr != nil {
-// 			if errors.Is(ctxErr, context.Canceled) {
-// 				return
-// 			}
-// 			pm.Error = errors.Join(pm.Error, ctxErr)
-// 		}
-// 		spin.Send(spinner.Message{
-// 			ID:    pm.ID,
-// 			Label: pm.Label,
-// 			Bytes: pm.Bytes,
-// 			Error: pm.Error,
-// 			Done:  pm.Done,
-// 		})
-// 	})
-// }
-
-// kickDl.SetProgressNotifier(func(pm kick.Progress) {
-// 	ctxErr := ctx.Err()
-// 	if ctxErr != nil {
-// 		if errors.Is(ctxErr, context.Canceled) {
-// 			return
-// 		}
-// 		pm.Error = errors.Join(pm.Error, ctxErr)
-// 	}
-// 	spin.Send(spinner.Message{
-// 		ID:    pm.ID,
-// 		Label: pm.Label,
-// 		Bytes: pm.Bytes,
-// 		Error: pm.Error,
-// 		Done:  pm.Done,
-// 	})
-// })
-
-// 	return spin
-// }
-
-func collectChannelUnits(ctx context.Context, gqlClient *gql.Client) ([]*unit.Unit, error) {
-	units := make([]*unit.Unit, 0)
-
+func collectChannelUnits(
+	ctx context.Context,
+	gqlClient *gql.Client,
+	args *[]string,
+) error {
 	for _, channel := range channels {
 		if limitVideos > 0 {
-			data, err := gqlClient.FilterableVideoTower_Videos(ctx, gql.FilterableVideoTowerArgs{
-				Limit:           limitVideos,
-				Channel:         channel,
-				BroadcasterType: gql.VideoBroadcastKind(filterVideosBy),
-				VideoSort:       gql.VideoSort(sortVideosBy),
-			})
+			data, err := gqlClient.FilterableVideoTowerVideos(
+				ctx,
+				gql.FilterableVideoTowerArgs{
+					Limit:           limitVideos,
+					Channel:         channel,
+					BroadcasterType: gql.VideoBroadcastKind(filterVideosBy),
+					VideoSort:       gql.VideoSort(sortVideosBy),
+				})
 			if err != nil {
-				return nil, err
+				return err
 			}
-
 			for _, vod := range data.User.Videos.Edges {
-				u, err := unit.New(
-					vod.Node.ID,
-					unit.WithQuality(quality),
-					unit.WithTimestamps(start, end),
-					unit.WithPath(dirPath),
-				)
-
-				if err != nil {
-				}
-
-				units = append(units, u)
+				*args = append(*args, vod.Node.ID)
 			}
 		}
 
@@ -223,23 +162,15 @@ func collectChannelUnits(ctx context.Context, gqlClient *gql.Client) ([]*unit.Un
 				Filter:  gql.CriteriaFilter(filterClipsBy),
 			})
 			if err != nil {
-				return nil, err
+				return err
 			}
-
 			for _, clip := range data.User.Clips.Edges {
-				u, err := unit.New(
-					clip.Node.Slug,
-					unit.WithQuality(quality),
-					unit.WithPath(dirPath),
-				)
-				if err != nil {
-				}
-				units = append(units, u)
+				*args = append(*args, clip.Node.Slug)
 			}
 		}
 	}
 
-	return units, nil
+	return nil
 }
 
 func runProcess(
@@ -247,38 +178,37 @@ func runProcess(
 	httpClient *http.Client,
 	args []string,
 ) error {
-	twitchUnits, kickUnits, spinnerUnits, err := cli.ParseUnits(cli.ParseUnit{
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	gqlClient := gql.New(httpClient)
+
+	parseUnit := cli.ParseUnit{
 		Inputs:  args,
 		Quality: quality,
 		Start:   start,
 		End:     end,
 		DirPath: dirPath,
-	})
+	}
+
+	if len(channels) > 0 {
+		if err := collectChannelUnits(ctx, gqlClient, &parseUnit.Inputs); err != nil {
+			return err
+		}
+	}
+
+	twitchUnits, kickUnits, spinnerUnits, err := cli.ParseUnits(parseUnit)
 	if err != nil {
 		return err
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	gqlClient := gql.New(httpClient)
 	twitchDl := downloader.New(gqlClient, httpClient)
-	kickDl := kick.New()
-
-	if len(channels) > 0 {
-		collected, err := collectChannelUnits(ctx, gqlClient)
-		if err != nil {
-			return err
-		}
-		twitchUnits = append(twitchUnits, collected...)
-	}
+	_ = kickUnits
+	// kickDl := kick.New()
 
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
-	if cfg.Downloader.Spinner.Enabled && (len(twitchUnits) > 0 || len(kickUnits) > 0) {
-		// spin := initSpinner(ctx, cancel, kickDl, twitchUnits, kickUnits)
-		// spinnerUnits := make([]*spinner.Unit, 0)
-
+	if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
 		spin := spinner.New(
 			ctx,
 			spinnerUnits,
@@ -298,23 +228,6 @@ func runProcess(
 		mainGroup.Go(func() error {
 			defer cancel()
 			return spin.Run()
-		})
-	}
-
-	if len(kickUnits) > 0 {
-		mainGroup.Go(func() error {
-			g, ctx := errgroup.WithContext(ctx)
-			if threads > 0 {
-				g.SetLimit(threads)
-			}
-			for _, unit := range kickUnits {
-				g.Go(func() error {
-					_ = kickDl.Download(ctx, unit)
-					return nil
-				})
-			}
-			g.Wait()
-			return nil
 		})
 	}
 
@@ -342,21 +255,14 @@ func runDownloadCmd(args []string) error {
 	}
 	defer func() {
 		// TODO: avoid saving when not changed
-		if err := config.Save(cfg); err != nil {
-			log.Fatal(err)
-		}
+		// if err := config.Save(cfg); err != nil {
+		// 	log.Fatal(err)
+		// }
 	}()
 
 	if dirPath == "" {
 		dirPath = cfg.Downloader.Path
 	}
-
-	// f, err := config.OpenFileLogger()
-	// if err != nil {
-	// 	return err
-	// }
-	// defer f.Close()
-	// log := logger.New(f, verbose)
 
 	httpClient := &http.Client{
 		Transport: httputil.NewBrowserTransport(
@@ -394,8 +300,8 @@ func init() {
 	// new flags: per channel download
 	// ./twitch download --channels=channelname_1.channelnme_2 --limit-clips=20 --filter-clips-by=all --limit-videos
 	flagset.StringSliceVar(&channels, "channels", []string{}, "channels")
-	flagset.IntVar(&limitClips, "limit-clips", 50, "limit number of clips for specified channel: default 0, max 100")
-	flagset.IntVar(&limitVideos, "limit-videos", 50, "limit number of videos for specified channel: default 0, max 100")
+	flagset.IntVar(&limitClips, "limit-clips", 0, "limit number of clips for specified channel: default 0, max 100")
+	flagset.IntVar(&limitVideos, "limit-videos", 0, "limit number of videos for specified channel: default 0, max 100")
 	flagset.StringVar(&filterClipsBy, "filter-clips-by", "", "filter clips by: last_day, last_week, last_month, all_time. default is 'last_day'")
 	flagset.StringVar(&sortVideosBy, "sort-videos-by", "", "sort videos by: time, views. default is 'time'")
 	flagset.StringVar(&filterVideosBy, "filter-videos-by", "", "filter videos by: archive (past broadcasts), highlight, upload. default is 'archive'")

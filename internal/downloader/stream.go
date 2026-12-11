@@ -3,19 +3,28 @@ package downloader
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 )
 
-func sliceFrom[T comparable](s []T, last T) ([]T, T) {
+func sliceFrom(s []*m3u8.Segment, last *m3u8.Segment) ([]*m3u8.Segment, *m3u8.Segment) {
 	if len(s) == 0 {
 		return nil, last
 	}
 
-	idx := slices.Index(s, last)
+	if last == nil {
+		return s, s[len(s)-1]
+	}
+
+	idx := slices.IndexFunc(s, func(seg *m3u8.Segment) bool {
+		if seg.URI == last.URI {
+			return true
+		}
+		return false
+	})
+
 	if idx == -1 {
 		return s, s[len(s)-1]
 	}
@@ -25,6 +34,7 @@ func sliceFrom[T comparable](s []T, last T) ([]T, T) {
 	}
 
 	send := s[idx+1:]
+
 	return send, send[len(send)-1]
 }
 
@@ -77,24 +87,24 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, varian
 		case err := <-errCh:
 			return err
 		case <-ticker.C:
-			list, err := dl.fetchMediaPlaylist(ctx, variant)
+			list, err := dl.fetchMediaPlaylist(ctx, variant.Source)
 			if err != nil {
 				return err
 			}
 
 			if !fetchedMp4 && list.Map != nil && list.Map.URI != "" {
-				if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
+				if err := dl.fetchCopySeg(ctx, u, list.Map.URI); err != nil {
 					return err
 				}
 				fetchedMp4 = true
 			}
 
-			seen, last := sliceFrom(list.Segments, lastSegURL)
+			segments, last := sliceFrom(list.Segments, lastSegURL)
 			if last != nil {
-				for _, seg := range seen {
-					if strings.Contains(seg.URI, "Amazon") {
-						continue
-					}
+				for _, seg := range segments {
+					// if strings.Contains(seg.URI, "Amazon") {
+					// 	continue
+					// }
 					segURLChan <- seg.URI
 				}
 				lastSegURL = last

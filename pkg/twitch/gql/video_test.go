@@ -29,7 +29,7 @@ func TestFilterableVideoTower_Videos(t *testing.T) {
 	for _, bt := range types {
 		for _, sort := range sorts {
 			t.Run(fmt.Sprintf("%s/%s", bt, sort), func(t *testing.T) {
-				videos, err := gql.FilterableVideoTower_Videos(ctx, FilterableVideoTowerArgs{
+				videos, err := gql.FilterableVideoTowerVideos(ctx, FilterableVideoTowerArgs{
 					Limit:           100,
 					Channel:         testChannel,
 					BroadcasterType: bt,

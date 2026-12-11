@@ -148,7 +148,10 @@ func (args *FilterableVideoTowerArgs) Validate() error {
 // type broadcastType int // ARCHIVE | HIGHLIGHT | CLIP | LIVE
 // type videoSort int // TIME | VIEWS
 // cursor example: 2732435300|877053|2026-03-26T20:03:29Z|24387
-func (tw *Client) FilterableVideoTower_Videos(ctx context.Context, args FilterableVideoTowerArgs) (*FilterableVideoTower_Videos, error) {
+func (tw *Client) FilterableVideoTowerVideos(
+	ctx context.Context,
+	args FilterableVideoTowerArgs,
+) (*FilterableVideoTower_Videos, error) {
 	if err := args.Validate(); err != nil {
 		return nil, err
 	}

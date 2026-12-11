@@ -79,9 +79,10 @@ func handleUnitInput(
 			unit.WithTimestamps(start, end),
 			unit.WithPath(dirPath),
 		)
+
 		if err != nil {
 			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
-				ID:    "",
+				ID:    input,
 				Label: "",
 				Err:   err,
 			})
@@ -92,7 +93,6 @@ func handleUnitInput(
 				Label: u.Target,
 			})
 		}
-
 	}
 }
 
