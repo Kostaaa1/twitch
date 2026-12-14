@@ -38,19 +38,7 @@ func sliceFrom(s []*m3u8.Segment, last *m3u8.Segment) ([]*m3u8.Segment, *m3u8.Se
 	return send, send[len(send)-1]
 }
 
-func (dl *Downloader) streamVariantPlaylist(ctx context.Context, channel string, q unit.QualityKind) (*m3u8.VariantPlaylist, error) {
-	master, err := dl.usher.MasterPlaylistStream(ctx, channel)
-	if err != nil {
-		return nil, err
-	}
-	list, err := master.VariantPlaylistByQuality(q.String())
-	if err != nil {
-		return nil, err
-	}
-	return list, nil
-}
-
-func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, variant *m3u8.VariantPlaylist) error {
+func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, listSrc string) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
@@ -87,7 +75,7 @@ func (dl *Downloader) recordLivestream(ctx context.Context, u *unit.Unit, varian
 		case err := <-errCh:
 			return err
 		case <-ticker.C:
-			list, err := dl.fetchMediaPlaylist(ctx, variant.Source)
+			list, err := dl.fetchMediaPlaylist(ctx, listSrc)
 			if err != nil {
 				return err
 			}

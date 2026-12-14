@@ -9,7 +9,8 @@ import (
 type MediaKind int
 
 const (
-	KindClip MediaKind = iota
+	KindUnknown MediaKind = iota
+	KindClip
 	KindVOD
 	KindLivestream
 )
@@ -34,5 +35,8 @@ func discoverUnitKind(input string) MediaKind {
 	if len(input) <= 25 && strings.ToLower(input) == input {
 		return KindLivestream
 	}
-	return KindClip
+	if len(input) >= 25 {
+		return KindClip
+	}
+	return KindUnknown
 }

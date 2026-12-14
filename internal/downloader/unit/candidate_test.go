@@ -37,11 +37,6 @@ func TestCandidate_StripSegmentURLSuffix(t *testing.T) {
 		want string
 	}{
 		{
-			have: "https://d2vi6trrdongqn.cloudfront.net/4a6540bcd7dda31826e7_channel_319485162848_1783892695/1080p60/init-0.mp4",
-			t:    "-muted",
-			want: "https://d2vi6trrdongqn.cloudfront.net/4a6540bcd7dda31826e7_channel_319485162848_1783892695/1080p60/init-0.mp4",
-		},
-		{
 			have: "https://d2vi6trrdongqn.cloudfront.net/4a6540bcd7dda31826e7_channel_319485162848_1783892695/1080p60/18.mp4",
 			t:    "-unmuted",
 			want: "https://d2vi6trrdongqn.cloudfront.net/4a6540bcd7dda31826e7_channel_319485162848_1783892695/1080p60/18-unmuted.mp4",

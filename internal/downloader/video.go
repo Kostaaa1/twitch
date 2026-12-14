@@ -17,33 +17,17 @@ func buildSegURL(playlistURL, path string) string {
 	return fmt.Sprintf("%s/%s", playlistURL[:lastIndex], path)
 }
 
-func (dl *Downloader) videoVariantPlaylist(
-	ctx context.Context,
-	vodID string,
-	q unit.QualityKind,
-) (*m3u8.VariantPlaylist, error) {
-	master, err := dl.usher.MasterPlaylistVideo(ctx, vodID)
-	if err != nil {
-		return nil, err
-	}
-	variant, err := master.VariantPlaylistByQuality(q.String())
-	if err != nil {
-		return nil, err
-	}
-	return variant, nil
-}
-
 func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, list *m3u8.MediaPlaylist) error {
 	if err := list.Truncate(u.Start, u.End); err != nil {
 		return err
 	}
+
 	if list.Map != nil && list.Map.URI != "" {
 		if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
 			return err
 		}
 	}
 
-	// TODO: allocate data channels
 	results := make([]chan []byte, len(list.Segments))
 	for i := 0; i < len(list.Segments); i++ {
 		results[i] = make(chan []byte, 1)

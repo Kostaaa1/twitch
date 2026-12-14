@@ -90,7 +90,7 @@ func handleUnitInput(
 			*units = append(*units, u)
 			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
 				ID:    u.ID.String(),
-				Label: u.Target,
+				Label: u.Label(),
 			})
 		}
 	}

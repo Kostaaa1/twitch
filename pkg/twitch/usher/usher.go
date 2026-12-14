@@ -13,13 +13,17 @@ import (
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 )
 
+// TODO: use qualityies from unit/quality_kind.go
 var qualityFormats = map[string]struct {
 	Format string
 	Res    string
 	FPS    string
 }{
-	"chunked":    {Format: "1080p60", Res: "1920x1080", FPS: "60"},
+	"chunked": {Format: "1440p60", Res: "2560x1440", FPS: "60"},
+	"1440p60": {Format: "1440p60", Res: "2560x1440", FPS: "60"},
+	// "chunked":    {Format: "1080p60", Res: "1920x1080", FPS: "60"},
 	"1080p60":    {Format: "1080p60", Res: "1920x1080", FPS: "60"},
+	"1080p30":    {Format: "1080p30", Res: "1920x1080", FPS: "30"},
 	"720p60":     {Format: "720p60", Res: "1280x720", FPS: "60"},
 	"720p30":     {Format: "720p30", Res: "1280x720", FPS: "30"},
 	"480p30":     {Format: "480p30", Res: "854x480", FPS: "30"},
@@ -37,58 +41,57 @@ func New(http *http.Client, gql *gql.Client) *Client {
 	return &Client{http, gql}
 }
 
-func (c *Client) MasterPlaylistStream(ctx context.Context, channel string) (*m3u8.MasterPlaylist, error) {
+func (c *Client) StreamMasterURL(ctx context.Context, channel string) (string, error) {
 	tok, err := c.gql.StreamPlaybackAccessToken(ctx, channel)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get livestream credentials: %w", err)
+		return "", fmt.Errorf("failed to get livestream credentials: %w", err)
 	}
-
-	url := fmt.Sprintf(
+	return fmt.Sprintf(
 		"https://usher.ttvnw.net/api/channel/hls/%s.m3u8?token=%s&sig=%s&allow_audio_only=true&allow_source=true",
 		channel,
 		tok.Value,
 		tok.Signature,
-	)
-
-	b, code, err := httputil.DoBytes(ctx, c.http, url, http.MethodGet, nil, nil)
-
-	if code == http.StatusNotFound {
-		return nil, fmt.Errorf("channel %s is not currently live", channel)
-	}
-
-	if code < http.StatusOK || code >= http.StatusMultipleChoices {
-		return nil, errors.New("master m3u8: got invalid status when fetched")
-	}
-
-	master := m3u8.Master(b)
-	master.Source = url
-
-	return master, nil
+	), nil
 }
 
-func (c *Client) MasterPlaylistVideo(ctx context.Context, vodID string) (*m3u8.MasterPlaylist, error) {
-	tok, err := c.gql.VideoPlaybackAccessToken(ctx, vodID)
+func (c *Client) StreamMasterPlaylist(ctx context.Context, channel string, masterURL string) (*m3u8.MasterPlaylist, error) {
+	b, code, err := httputil.DoBytes(ctx, c.http, masterURL, http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, err
 	}
+	if code == http.StatusNotFound {
+		return nil, fmt.Errorf("channel %s is not currently live", channel)
+	}
+	if code < http.StatusOK || code >= http.StatusMultipleChoices {
+		return nil, errors.New("master m3u8: got invalid status when fetched")
+	}
+	master := m3u8.Master(b)
+	master.Source = masterURL
+	return master, nil
+}
 
+func (c *Client) VideoMasterURL(ctx context.Context, vodID string) (string, error) {
+	tok, err := c.gql.VideoPlaybackAccessToken(ctx, vodID)
+	if err != nil {
+		return "", err
+	}
 	// TODO: investigate params
-	m3u8url := fmt.Sprintf(
+	return fmt.Sprintf(
 		"https://usher.ttvnw.net/vod/%s?nauth=%s&nauthsig=%s&allow_audio_only=true&allow_source=true",
 		vodID,
 		tok.Value,
 		tok.Signature,
-	)
+	), nil
+}
 
-	b, code, err := httputil.DoBytes(ctx, c.http, m3u8url, http.MethodGet, nil, nil)
+func (c *Client) MasterPlaylistVideo(ctx context.Context, vodID string, masterURL string) (*m3u8.MasterPlaylist, error) {
+	b, code, err := httputil.DoBytes(ctx, c.http, masterURL, http.MethodGet, nil, nil)
 	if code == http.StatusForbidden {
 		return c.mockMasterPlaylist(ctx, vodID)
 	}
-
 	if err != nil {
 		return nil, err
 	}
-
 	return m3u8.Master(b), nil
 }
 
@@ -97,15 +100,12 @@ func parsePreviewURL(previewURL string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	if len(parts) < 1 {
 		return "", "", errors.New("")
 	}
-
 	subdomain := strings.Split(u.Hostname(), ".")[0]
 	id := parts[0]
-
 	return subdomain, id, nil
 }
 

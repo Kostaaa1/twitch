@@ -87,11 +87,9 @@ func New(gql *gql.Client, http *http.Client, opts ...downloaderOptFn) *Downloade
 }
 
 type MediaSource struct {
-	ClipSourceURL     string
-	StreamVariantList *m3u8.VariantPlaylist
-	StreamMediaList   *m3u8.MediaPlaylist
-	VideoVariantList  *m3u8.VariantPlaylist
-	VideoMediaList    *m3u8.MediaPlaylist
+	ClipSourceURL   string
+	StreamMediaList *m3u8.MediaPlaylist
+	VideoMediaList  *m3u8.MediaPlaylist
 }
 
 func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*MediaSource, error) {
@@ -105,26 +103,59 @@ func (dl *Downloader) ResolveMediaSource(ctx context.Context, u *unit.Unit) (*Me
 		}
 		src.ClipSourceURL = clipSrc
 	case unit.KindLivestream:
-		variant, err := dl.streamVariantPlaylist(ctx, u.Target, u.Quality)
+		if u.MediaPlaylistURL == "" {
+			masterURL := u.MasterPlaylistURL
+			if u.MasterPlaylistURL == "" {
+				var err error
+				masterURL, err = dl.usher.StreamMasterURL(ctx, u.Target)
+				if err != nil {
+					return nil, err
+				}
+			}
+			master, err := dl.usher.StreamMasterPlaylist(ctx, u.Target, masterURL)
+			if err != nil {
+				return nil, err
+			}
+			variant, err := master.VariantPlaylistByQuality(u.Quality.String())
+			if err != nil {
+				return nil, err
+			}
+			u.MediaPlaylistURL = variant.Source
+		}
+
+		if u.MediaPlaylistURL == "" {
+			panic("should not happen")
+		}
+
+		media, err := dl.fetchMediaPlaylist(ctx, u.MediaPlaylistURL)
 		if err != nil {
 			return nil, err
 		}
-		media, err := dl.fetchMediaPlaylist(ctx, variant.Source)
-		if err != nil {
-			return nil, err
-		}
-		src.StreamVariantList = variant
 		src.StreamMediaList = media
 	case unit.KindVOD:
-		variant, err := dl.videoVariantPlaylist(ctx, u.Target, u.Quality)
+		if u.MediaPlaylistURL == "" {
+			if u.MasterPlaylistURL == "" {
+				masterURL, err := dl.usher.VideoMasterURL(ctx, u.Target)
+				if err != nil {
+					return nil, err
+				}
+				u.MasterPlaylistURL = masterURL
+			}
+			master, err := dl.usher.MasterPlaylistVideo(ctx, u.Target, u.MasterPlaylistURL)
+			if err != nil {
+				return nil, err
+			}
+			variant, err := master.VariantPlaylistByQuality(u.Quality.String())
+			if err != nil {
+				return nil, err
+			}
+			u.MediaPlaylistURL = variant.Source
+		}
+
+		media, err := dl.fetchMediaPlaylist(ctx, u.MediaPlaylistURL)
 		if err != nil {
 			return nil, err
 		}
-		media, err := dl.fetchMediaPlaylist(ctx, variant.Source)
-		if err != nil {
-			return nil, err
-		}
-		src.VideoVariantList = variant
 		src.VideoMediaList = media
 	}
 
@@ -137,48 +168,6 @@ func (dl *Downloader) unitFilenameFromTemplate(ctx context.Context, u *unit.Unit
 		return "", fmt.Errorf("failed to fetch media info needed for filename: %v", err)
 	}
 	return dl.ParseFilenameTemplate(u, info)
-}
-
-// TODO: add resumable files
-// 1. add extension .part initially
-// 2. create .json file per unit which will hold metadata that will allow us to resume from previous segment
-// 2. write to it, on every copy/write, update json first, then write to the .part file
-// 3. when done: delete json -> rename file (strip .part) and thats it.
-// When to do FSYNC? since we open file and can write stream for 48 hours straight, does this mean that we can run out of RAM?
-// fsync is needed to dump the actuall data to the disk, does Write and Copy run fsync?
-func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *MediaSource) (*os.File, error) {
-	ext, err := unitFileExt(u, src)
-	if err != nil {
-		return nil, err
-	}
-
-	filename, err := dl.unitFilenameFromTemplate(ctx, u)
-	if err != nil {
-		return nil, err
-	}
-
-	path := filepath.Join(u.Dir(), filename+ext)
-	dir, filename := filepath.Split(path)
-	filename = fileutil.SanitizeFilename(filename)
-
-	path = filepath.Join(dir, filename)
-
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return nil, err
-	}
-
-	flags := os.O_WRONLY
-	flags |= os.O_CREATE
-	// if dl.disabledOverwrite {
-	flags |= os.O_EXCL
-	// }
-
-	f, err := os.OpenFile(path, flags, 0644)
-	if errors.Is(err, fs.ErrExist) {
-		return nil, fmt.Errorf("file already exists: %s", path)
-	}
-
-	return f, err
 }
 
 func extFromURL(rawURL string) string {
@@ -212,6 +201,47 @@ func unitFileExt(u *unit.Unit, src *MediaSource) (string, error) {
 	}
 }
 
+// TODO: add resumable files
+// 1. add extension .part initially
+// 2. create .json file per unit which will hold metadata that will allow us to resume from previous segment
+// 2. write to it, on every copy/write, update json first, then write to the .part file
+// 3. when done: delete json -> rename file (strip .part) and thats it.
+// When to do FSYNC? since we open file and can write stream for 48 hours straight, does this mean that we can run out of RAM?
+// fsync is needed to dump the actuall data to the disk, does Write and Copy run fsync?
+func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *MediaSource) (*os.File, error) {
+	ext, err := unitFileExt(u, src)
+	if err != nil {
+		return nil, err
+	}
+
+	filename, err := dl.unitFilenameFromTemplate(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+
+	path := filepath.Join(u.Dir(), filename+ext)
+	dir, filename := filepath.Split(path)
+	filename = fileutil.SanitizeFilename(filename)
+	path = filepath.Join(dir, filename)
+
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return nil, err
+	}
+
+	flags := os.O_WRONLY
+	flags |= os.O_CREATE
+	flags |= os.O_EXCL
+	// if dl.disabledOverwrite {
+	// }
+
+	f, err := os.OpenFile(path, flags, 0644)
+	if errors.Is(err, fs.ErrExist) {
+		return nil, fmt.Errorf("file already exists: %s", path)
+	}
+
+	return f, err
+}
+
 func (dl *Downloader) fetchMediaPlaylist(ctx context.Context, src string) (*m3u8.MediaPlaylist, error) {
 	resp, err := httputil.Do(ctx, dl.http, src, http.MethodGet, nil, nil)
 	if err != nil {
@@ -228,41 +258,6 @@ func (dl *Downloader) fetchMediaPlaylist(ctx context.Context, src string) (*m3u8
 	}
 
 	return m3u8.ParseMediaPlaylist(resp.Body, src)
-}
-
-func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
-	defer func() {
-		if err != nil {
-			dl.notifyError(u, err)
-		} else {
-			dl.notifyDone(u)
-		}
-	}()
-
-	src, err := dl.ResolveMediaSource(ctx, u)
-	if err != nil {
-		return err
-	}
-
-	if u.Writer() == nil {
-		f, err := dl.openFile(ctx, u, src)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		u.SetWriter(f)
-	}
-
-	switch u.Kind {
-	case unit.KindClip:
-		return dl.downloadClip(ctx, u, src.ClipSourceURL)
-	case unit.KindVOD:
-		return dl.downloadVideo(ctx, u, src.VideoMediaList)
-	case unit.KindLivestream:
-		return dl.recordLivestream(ctx, u, src.StreamVariantList)
-	}
-
-	return nil
 }
 
 func (dl *Downloader) fetchCopySeg(ctx context.Context, u *unit.Unit, segURL string) error {
@@ -319,4 +314,33 @@ func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL str
 	}
 
 	return nil, fmt.Errorf("failed to fetch the segment: url=%s", segURL)
+}
+
+func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
+	defer dl.notifyDone(u, err)
+
+	src, err := dl.ResolveMediaSource(ctx, u)
+	if err != nil {
+		return err
+	}
+
+	if u.Writer() == nil {
+		f, err := dl.openFile(ctx, u, src)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		u.SetWriter(f)
+	}
+
+	switch u.Kind {
+	case unit.KindClip:
+		return dl.downloadClip(ctx, u, src.ClipSourceURL)
+	case unit.KindVOD:
+		return dl.downloadVideo(ctx, u, src.VideoMediaList)
+	case unit.KindLivestream:
+		return dl.recordLivestream(ctx, u, src.StreamMediaList.Source)
+	}
+
+	return nil
 }

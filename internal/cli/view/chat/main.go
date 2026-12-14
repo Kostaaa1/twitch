@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os/exec"
 	"strings"
 
 	"github.com/Kostaaa1/twitch/internal/cli/view/components"
@@ -142,18 +141,18 @@ func (m *model) showNoActiveChatsMessage() {
 	m.viewport.SetContent(lipgloss.NewStyle().Faint(true).Render(msg))
 }
 
-func (m *model) openWithVLC(ctx context.Context) error {
-	chat := m.getActiveChat()
-	master, err := m.usher.MasterPlaylistStream(ctx, chat.Channel)
-	if err != nil {
-		return err
-	}
-	variant, err := master.VariantPlaylistByQuality("1080")
-	if err != nil {
-		return err
-	}
-	return exec.Command("open", "-a", "VLC", variant.Source).Start()
-}
+// func (m *model) openWithVLC(ctx context.Context) error {
+// 	chat := m.getActiveChat()
+// 	master, err := m.usher.StreamMasterPlaylist(ctx, chat.Channel)
+// 	if err != nil {
+// 		return err
+// 	}
+// 	variant, err := master.VariantPlaylistByQuality("1080")
+// 	if err != nil {
+// 		return err
+// 	}
+// 	return exec.Command("open", "-a", "VLC", variant.Source).Start()
+// }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var (
@@ -204,9 +203,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case tea.KeyCtrlW:
 			m.removeActiveChatAndDisconnect()
 		case tea.KeyCtrlO:
-			if err := m.openWithVLC(context.Background()); err != nil {
-				m.errMsg = errMsg(err.Error())
-			}
+			// if err := m.openWithVLC(context.Background()); err != nil {
+			// 	m.errMsg = errMsg(err.Error())
+			// }
 		case tea.KeyCtrlG:
 			m.showHelpMenu = !m.showHelpMenu
 			if m.showHelpMenu {

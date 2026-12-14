@@ -47,6 +47,9 @@ func runTwitchBatchDownload(
 	}
 	for _, unit := range units {
 		g.Go(func() error {
+			// if err := dl.Download(ctx, unit); err != nil {
+			// 	return err
+			// }
 			_ = dl.Download(ctx, unit)
 			return nil
 		})
@@ -208,6 +211,7 @@ func runProcess(
 
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
+	// cfg.Downloader.Spinner.Enabled = false
 	if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
 		spin := spinner.New(
 			ctx,

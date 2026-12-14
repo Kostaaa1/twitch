@@ -10,6 +10,7 @@ import (
 var (
 	qualities = []string{
 		"best",
+		"1440p60",
 		"1080p60",
 		"720p60",
 		"720p30",
@@ -24,7 +25,8 @@ var (
 type QualityKind int
 
 const (
-	Quality1080p60 QualityKind = iota
+	Quality1440p60 QualityKind = iota
+	Quality1080p60
 	Quality1080p30
 	Quality720p60
 	Quality720p30
@@ -32,7 +34,6 @@ const (
 	Quality360p30
 	Quality160p30
 	QualityAudioOnly
-	QualityWorst
 )
 
 func (qt QualityKind) FPS() int {
@@ -69,7 +70,11 @@ func (qt QualityKind) String() string {
 
 func ParseQuality(q string) (QualityKind, error) {
 	switch {
-	case q == "" || q == "best" || strings.HasPrefix(q, "1080"):
+	case q == "best" || strings.HasPrefix(q, "1440"):
+		return Quality1440p60, nil
+	case strings.HasPrefix(q, "1080p30"):
+		return Quality1080p30, nil
+	case strings.HasPrefix(q, "1080"):
 		return Quality1080p60, nil
 	case strings.HasPrefix(q, "720"):
 		return Quality720p60, nil
