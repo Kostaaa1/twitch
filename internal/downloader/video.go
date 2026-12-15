@@ -23,7 +23,8 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, list *m3u
 	}
 
 	if list.Map != nil && list.Map.URI != "" {
-		if err := dl.fetchCopySeg(ctx, u, buildSegURL(list.Source, list.Map.URI)); err != nil {
+		segURL := buildSegURL(list.SourceURL, list.Map.URI)
+		if err := dl.fetchCopySeg(ctx, u, segURL); err != nil {
 			return err
 		}
 	}
@@ -53,7 +54,7 @@ func (dl *Downloader) downloadVideo(ctx context.Context, u *unit.Unit, list *m3u
 				}
 
 				seg := list.Segments[chunkIdx]
-				segURL := buildSegURL(list.Source, seg.URI)
+				segURL := buildSegURL(list.SourceURL, seg.URI)
 
 				body, err := dl.fetchSegment(ctx, u, segURL)
 				if err != nil {

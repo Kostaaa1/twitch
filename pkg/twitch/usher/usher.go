@@ -45,7 +45,7 @@ func (c *Client) StreamMasterURL(ctx context.Context, channel string) (string, e
 		return "", fmt.Errorf("failed to get livestream credentials: %w", err)
 	}
 	return fmt.Sprintf(
-		"https://usher.ttvnw.net/api/channel/hls/%s.m3u8?token=%s&sig=%s&allow_audio_only=true&allow_source=true",
+		"https://usher.ttvnw.net/api/v2/channel/hls/%s.m3u8?token=%s&sig=%s&allow_audio_only=true&allow_source=true",
 		channel,
 		tok.Value,
 		tok.Signature,
@@ -64,11 +64,10 @@ func (c *Client) StreamMasterPlaylist(ctx context.Context, channel string, maste
 		return nil, errors.New("master m3u8: got invalid status when fetched")
 	}
 
-	master, err := m3u8.Master(b)
+	master, err := m3u8.Master(masterURL, b)
 	if err != nil {
 		return nil, err
 	}
-	master.Source = masterURL
 
 	return master, nil
 }
@@ -80,7 +79,7 @@ func (c *Client) VideoMasterURL(ctx context.Context, vodID string) (string, erro
 	}
 	// TODO: investigate params
 	return fmt.Sprintf(
-		"https://usher.ttvnw.net/vod/%s?nauth=%s&nauthsig=%s&allow_audio_only=true&allow_source=true",
+		"https://usher.ttvnw.net/vod/v2/%s.m3u8?nauth=%s&nauthsig=%s&allow_audio_only=true&allow_source=true",
 		vodID,
 		tok.Value,
 		tok.Signature,
@@ -95,7 +94,7 @@ func (c *Client) MasterPlaylistVideo(ctx context.Context, vodID string, masterUR
 	if err != nil {
 		return nil, err
 	}
-	return m3u8.Master(b)
+	return m3u8.Master(masterURL, b)
 }
 
 func parsePreviewURL(previewURL string) (string, string, error) {
@@ -159,7 +158,7 @@ func (c *Client) mockMasterPlaylist(ctx context.Context, vodID string) (*m3u8.Ma
 
 		if resp.StatusCode == http.StatusOK {
 			vp := &m3u8.VariantPlaylist{
-				Source:          listURL,
+				SourceURL:       listURL,
 				Bandwidth:       "", // ????
 				Codecs:          "avc1.64002A,mp4a.40.2",
 				Resolution:      value.Res,
@@ -172,3 +171,5 @@ func (c *Client) mockMasterPlaylist(ctx context.Context, vodID string) (*m3u8.Ma
 
 	return &master, nil
 }
+
+//

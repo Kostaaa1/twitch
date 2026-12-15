@@ -1,7 +1,6 @@
 package kick
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -13,48 +12,42 @@ import (
 )
 
 func (c *Downloader) mediaPlaylist(ctx context.Context, unit *Unit) (string, *m3u8.MediaPlaylist, error) {
-	masterURL, err := c.MasterPlaylistURL(unit.Channel, unit.UUID.String())
-	if err != nil {
-		return "", nil, err
-	}
+	// masterURL, err := c.MasterPlaylistURL(unit.Channel, unit.UUID.String())
+	// if err != nil {
+	// 	return "", nil, err
+	// }
+	// res, err := c.cycletls.Do(masterURL, c.defaultCycleTLSOpts(), http.MethodGet)
+	// if err != nil {
+	// 	return "", nil, err
+	// }
+	// master, err := m3u8.Master(masterURL, res.BodyBytes)
+	// if err != nil {
+	// 	return "", nil, err
+	// }
+	// list, err := master.VariantPlaylistByQuality(unit.Quality)
+	// if err != nil {
+	// 	return "", nil, err
+	// }
+	// parts := strings.Split(masterURL, "master.m3u8")
+	// listParts := strings.Split(list.SourceURL, "/")
+	// basePath := parts[0] + listParts[0]
+	// playlistURL := parts[0] + list.SourceURL
 
-	fmt.Println("MASTER:", masterURL)
+	// res, err = c.cycletls.Do(playlistURL, c.defaultCycleTLSOpts(), http.MethodGet)
+	// if err != nil {
+	// 	return "", nil, err
+	// }
 
-	res, err := c.cycletls.Do(masterURL, c.defaultCycleTLSOpts(), http.MethodGet)
-	if err != nil {
-		return "", nil, err
-	}
+	// playlist, err := m3u8.ParseMediaPlaylist(bytes.NewReader(res.BodyBytes), playlistURL)
+	// if err != nil {
+	// 	return "", nil, err
+	// }
+	// if err := playlist.Truncate(unit.Start, unit.End); err != nil {
+	// 	return "", nil, err
+	// }
 
-	master, err := m3u8.Master(res.BodyBytes)
-	if err != nil {
-		return "", nil, err
-	}
-
-	list, err := master.VariantPlaylistByQuality(unit.Quality)
-	if err != nil {
-		return "", nil, err
-	}
-
-	parts := strings.Split(masterURL, "master.m3u8")
-	listParts := strings.Split(list.Source, "/")
-
-	basePath := parts[0] + listParts[0]
-	playlistURL := parts[0] + list.Source
-
-	res, err = c.cycletls.Do(playlistURL, c.defaultCycleTLSOpts(), http.MethodGet)
-	if err != nil {
-		return "", nil, err
-	}
-
-	playlist, err := m3u8.ParseMediaPlaylist(bytes.NewReader(res.BodyBytes), playlistURL)
-	if err != nil {
-		return "", nil, err
-	}
-	if err := playlist.Truncate(unit.Start, unit.End); err != nil {
-		return "", nil, err
-	}
-
-	return basePath, playlist, nil
+	// return basePath, playlist, nil
+	return "", nil, nil
 }
 
 func (c *Downloader) Download(ctx context.Context, u *Unit) error {

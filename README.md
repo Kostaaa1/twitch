@@ -30,7 +30,7 @@ Kick works the same way. Anything with `kick.com` in it (or a Kick UUID) is sent
 
 | Flag | What it does |
 |------|--------------|
-| `-q, --quality` | `best` (default), `worst`, `1080p`, `720p`, `480p`, `360p`, `160p`, `audio_only` |
+| `-q, --quality` | `1440p`, `1080p`, `720p`, `480p`, `360p`, `160p`, `audio_only` |
 | `-o, --output` | A directory, or a full file path. Defaults to the output dir in your config. One of the two has to be set |
 | `-s, --start` / `-e, --end` | Download only part of a VOD, e.g. `-s 1h5m -e 2h30m` |
 | `-t, --threads` | Max number of downloads running at once |

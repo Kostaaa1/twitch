@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Kostaaa1/twitch/internal/cli"
@@ -13,6 +15,7 @@ import (
 	"github.com/Kostaaa1/twitch/internal/downloader"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/internal/httputil"
+	"github.com/Kostaaa1/twitch/internal/logger"
 	"github.com/Kostaaa1/twitch/pkg/spinner"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 	"github.com/Kostaaa1/twitch/pkg/twitch/helix"
@@ -39,18 +42,16 @@ var (
 func runTwitchBatchDownload(
 	ctx context.Context,
 	dl *downloader.Downloader,
+	spin *spinner.Model,
 	units []*unit.Unit,
 ) error {
 	g, ctx := errgroup.WithContext(ctx)
-	if threads > 0 {
-		g.SetLimit(threads)
-	}
 	for _, unit := range units {
 		g.Go(func() error {
-			// if err := dl.Download(ctx, unit); err != nil {
-			// 	return err
-			// }
-			_ = dl.Download(ctx, unit)
+			err := dl.Download(ctx, unit)
+			if spin != nil {
+				spin.SendDone(unit.ID.String(), unit.Label(), err)
+			}
 			return nil
 		})
 	}
@@ -204,26 +205,32 @@ func runProcess(
 	if err != nil {
 		return err
 	}
+	_ = kickUnits
+
+	l := slog.New(slog.DiscardHandler)
+	if verbose > 0 {
+		l = logger.New(os.Stderr, verbose)
+		cfg.Downloader.Spinner.Enabled = false
+	}
 
 	twitchDl := downloader.New(gqlClient, httpClient)
-	_ = kickUnits
-	// kickDl := kick.New()
-
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
-	if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
-		spin := spinner.New(spinnerUnits)
+	var spin *spinner.Model
+	if verbose > 0 {
+		for _, u := range spinnerUnits {
+			if u.Err != nil {
+				l.Error("invalid input", "input", u.ID, "error", u.Err)
+			}
+		}
+	} else if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
+		spin = spinner.New(spinnerUnits)
+	}
 
+	if spin != nil {
 		twitchDl.SetProgressNotifier(func(p downloader.Progress) {
-			spin.Send(spinner.Message{
-				ID:    p.ID,
-				Label: p.Label,
-				Bytes: p.Bytes,
-				Error: p.Error,
-				Done:  p.Done,
-			})
+			spin.SendProgress(p.ID, p.Label, p.Bytes)
 		})
-
 		mainGroup.Go(func() error {
 			defer cancel()
 			return spin.Run(ctx)
@@ -237,7 +244,7 @@ func runProcess(
 				if watch {
 					return runTwitchEventSub(ctx, &cfg.OAuthCreds, twitchDl, twitchUnits)
 				}
-				return runTwitchBatchDownload(ctx, twitchDl, twitchUnits)
+				return runTwitchBatchDownload(ctx, twitchDl, spin, twitchUnits)
 			})
 			downloadGroup.Wait()
 			return nil
@@ -287,10 +294,10 @@ var cmd = &cobra.Command{
 
 func init() {
 	flagset := cmd.PersistentFlags()
-	flagset.CountVarP(&verbose, "v", "v", "")
+	flagset.CountVarP(&verbose, "v", "v", "print logs to stderr instead of showing the spinner")
 	flagset.IntVarP(&threads, "threads", "t", 0, "")
 	flagset.StringVarP(&dirPath, "path", "p", "", "download destination")
-	flagset.StringVarP(&quality, "quality", "q", "best", "quality for units")
+	flagset.StringVarP(&quality, "quality", "q", "", "quality for units")
 	flagset.DurationVarP(&start, "start", "s", 0, "start timestamp for VOD units")
 	flagset.DurationVarP(&end, "end", "e", 0, "end timestamp for VOD units")
 	flagset.BoolVarP(&watch, "watch", "w", false, "watch Twitch channels and automatically start recording when livestreams go online; can be used as a background process")

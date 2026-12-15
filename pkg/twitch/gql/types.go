@@ -121,13 +121,13 @@ type NielsenContentMetadata struct {
 type VideoQuality struct {
 	FrameRate  float64     `json:"frameRate"`
 	Quality    string      `json:"quality"`
-	SourceURL  string      `json:"sourceURL"`
 	Bitrate    int         `json:"bitrate"`
 	Codecs     string      `json:"codecs"`
 	Duration   interface{} `json:"duration"`
 	Height     int         `json:"height"`
 	Width      int         `json:"width"`
 	VideoCodec string      `json:"videoCodec"`
+	SourceURL  string      `json:"sourceURL"`
 	Typename   string      `json:"__typename"`
 }
 
@@ -211,10 +211,11 @@ type Clip struct {
 			ProfileImageURL string `json:"profileImageURL"`
 			Typename        string `json:"__typename"`
 		} `json:"curator"`
-		ThumbnailURL     string         `json:"thumbnailURL"`
-		VideoQualities   []VideoQuality `json:"videoQualities"`
-		PortraitMetadata interface{}    `json:"portraitMetadata"`
-		Typename         string         `json:"__typename"`
+		ThumbnailURL      string            `json:"thumbnailURL"`
+		VideoQualities    []VideoQuality    `json:"videoQualities"`
+		DownloadQualities []DownloadQuality `json:"downloadQualities"`
+		PortraitMetadata  interface{}       `json:"portraitMetadata"`
+		Typename          string            `json:"__typename"`
 	} `json:"assets"`
 	Curator struct {
 		ID              string `json:"id"`

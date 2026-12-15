@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -131,12 +132,31 @@ type ParseUnit struct {
 	DirPath    string
 }
 
+type inputKind int
+
+const (
+	inputOther inputKind = iota
+	inputURL
+	inputUnitsFile
+)
+
+func classifyInput(i string) inputKind {
+	if u, err := url.Parse(i); err == nil && (u.Scheme == "https" || u.Scheme == "http") {
+		return inputURL
+	}
+	if info, err := os.Stat(i); err == nil && info.Mode().IsRegular() {
+		return inputUnitsFile
+	}
+	return inputOther
+}
+
 func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, []*spinner.Unit, error) {
 	units := make([]interface{}, 0)
 	spinnerUnits := make([]*spinner.Unit, 0)
 
 	for _, input := range pu.Inputs {
-		if _, err := os.Stat(input); !os.IsNotExist(err) {
+		switch classifyInput(input) {
+		case inputUnitsFile:
 			inputUnits, err := parseUnitsFile(input)
 			if err != nil {
 				return nil, nil, nil, err
@@ -147,7 +167,7 @@ func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, []*spinner.Unit, erro
 				}
 				handleUnitInput(&spinnerUnits, &units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output)
 			}
-		} else {
+		case inputOther, inputURL:
 			handleUnitInput(&spinnerUnits, &units, input, pu.Quality, pu.Start, pu.End, pu.DirPath)
 		}
 	}

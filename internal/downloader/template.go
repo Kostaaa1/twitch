@@ -38,7 +38,7 @@ func (dl *Downloader) parse(u *unit.Unit, info *gql.MediaInfo, p string) string 
 	case "id", "slug", "target":
 		return u.Target
 	case "quality":
-		return u.Quality.String()
+		return u.SelectedQuality
 	case "date":
 		return info.CreatedAt.Format("2006-01-02")
 	case "time":

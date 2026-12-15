@@ -6,9 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -21,19 +19,20 @@ const (
 )
 
 type Unit struct {
-	ID               uuid.UUID
-	Target           string
-	Kind             MediaKind
-	Quality          QualityKind
-	Start            time.Duration
-	End              time.Duration
-	UnmuteFailStreak atomic.Int32
-
-	MasterPlaylistURL string
-	MediaPlaylistURL  string
+	ID      uuid.UUID
+	Target  string
+	Kind    MediaKind
+	Quality QualityKind
+	Start   time.Duration
+	End     time.Duration
 
 	w   io.Writer
 	dir string
+
+	SelectedQuality   string
+	UnmuteFailStreak  atomic.Int32
+	MasterPlaylistURL string
+	MediaPlaylistURL  string
 }
 
 func (u *Unit) Dir() string           { return u.dir }
@@ -151,88 +150,4 @@ func (u *Unit) Label() (label string) {
 		_, label = filepath.Split(file.Name())
 	}
 	return
-}
-
-func (u *Unit) parseTwitchURL(url *url.URL) error {
-	if !strings.Contains(url.Hostname(), "twitch.tv") {
-		return errors.New("'twitch.tv' missing from the URL")
-	}
-	u.Target = path.Base(url.Path)
-	if u.Start == 0 {
-		if t := url.Query().Get("t"); t != "" {
-			s, err := time.ParseDuration(t)
-			if err != nil {
-				return err
-			}
-			u.Start = s
-		}
-	}
-	return nil
-}
-
-func (u *Unit) parseURL(url *url.URL) error {
-	urlstr := url.String()
-	ext := path.Ext(url.Path)
-	host := url.Host
-	path := url.Path
-
-	switch {
-	case host == "twitch.tv" || strings.HasSuffix(host, "twitch.tv"):
-		return u.parseTwitchURL(url)
-	case host == "usher.ttvnw.net" || strings.HasSuffix(host, "usher.ttvnw.net"):
-		if ext != "" && ext != ".m3u8" {
-			return fmt.Errorf("invalid usher URL: expected a .m3u8 playlist: %s", path)
-		}
-
-		pp := strings.Split(strings.Trim(path, "/"), "/")
-		if len(pp) < 2 {
-			return fmt.Errorf("invalid usher URL: path too short: %s", path)
-		}
-
-		value := strings.TrimSuffix(pp[len(pp)-1], ".m3u8")
-		if len(value) == 0 {
-			return fmt.Errorf("invalid usher URL: missing VOD ID or channel name: %s", path)
-		}
-
-		switch pp[0] {
-		case "api":
-			u.Target = value
-			u.Kind = KindLivestream
-			u.MasterPlaylistURL = urlstr
-		case "vod":
-			u.Target = value
-			u.Kind = KindVOD
-			u.MasterPlaylistURL = urlstr
-		default:
-			return fmt.Errorf("invalid usher URL: expected /vod/... or /api/.../hls/..., got: %s", path)
-		}
-	default:
-		if ext != "" && ext != ".m3u8" {
-			return fmt.Errorf("invalid playlist URL: expected a .m3u8 playlist: %s", path)
-		}
-
-		switch {
-		case strings.HasSuffix(host, ".playlist.ttvnw.net"):
-			u.MediaPlaylistURL = urlstr
-			u.Kind = KindLivestream
-		case strings.HasSuffix(host, ".cloudfront.net"):
-			pp := strings.Split(strings.Trim(path, "/"), "/")
-			if len(pp) < 2 {
-				return errors.New("")
-			}
-
-			dataparts := strings.Split(pp[0], "_")
-			if len(dataparts) < 2 {
-				return errors.New("")
-			}
-
-			u.Target = dataparts[1]
-			u.MediaPlaylistURL = urlstr
-			u.Kind = KindVOD
-		default:
-			return fmt.Errorf("unsupported URL host: %s (expected twitch.tv, usher.ttvnw.net, *.playlist.ttvnw.net or *.cloudfront.net)", url.Host)
-		}
-	}
-
-	return nil
 }

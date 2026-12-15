@@ -46,8 +46,25 @@ type Model struct {
 	units     []*Unit
 }
 
-func (m *Model) Send(msg Message) { m.program.Send(msg) }
-func (m *Model) Stop()            { m.program.Quit() }
+func (m *Model) SendDone(id, label string, err error) {
+	m.program.Send(Message{
+		ID:    id,
+		Label: label,
+		Bytes: 0,
+		Done:  true,
+		Error: err,
+	})
+}
+func (m *Model) SendProgress(id, label string, n int64) {
+	m.program.Send(Message{
+		ID:    id,
+		Label: label,
+		Bytes: n,
+		Error: nil,
+		Done:  false,
+	})
+}
+func (m *Model) Stop() { m.program.Quit() }
 
 func (m *Model) markDone(u *Unit, err error) {
 	if u.done {

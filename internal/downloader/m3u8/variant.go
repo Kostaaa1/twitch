@@ -1,6 +1,7 @@
 package m3u8
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -9,19 +10,19 @@ import (
 type VariantPlaylist struct {
 	Bandwidth        string
 	Codecs           string
-	Resolution       string
 	StableVariantID  string
 	IvsName          string
 	IvsVariantSource string
 	FrameRate        string
-	Source           string
-	// Video            string
-	// Serialized string
+	SourceURL        string
+	Height           int
+	// Width            int
+	Resolution string
 }
 
-func parseVariantPlaylist(line, URL string) (*VariantPlaylist, error) {
+func parseVariantPlaylist(line, url string) (*VariantPlaylist, error) {
 	var variant VariantPlaylist
-	variant.Source = URL
+	variant.SourceURL = url
 
 	line = strings.TrimPrefix(line, "#EXT-X-STREAM-INF:")
 	params := strings.Split(line, ",")
@@ -48,12 +49,24 @@ func parseVariantPlaylist(line, URL string) (*VariantPlaylist, error) {
 		case "IVS-VARIANT-SOURCE":
 			value, _ := strconv.Unquote(value)
 			variant.IvsVariantSource = value
-		case "VIDEO", "STABLE-VARIANT-ID":
+		case "STABLE-VARIANT-ID":
+			value, _ := strconv.Unquote(value)
+			variant.StableVariantID = value
+		case "VIDEO":
 			value, _ := strconv.Unquote(value)
 			variant.StableVariantID = value
 		case "FRAME-RATE":
 			variant.FrameRate = value
 		}
+	}
+
+	var w, h int
+	if _, err := fmt.Sscanf(variant.Resolution, "%dx%d", &w, &h); err == nil {
+		variant.Height = min(w, h)
+	}
+
+	if variant.StableVariantID == "" {
+		return nil, fmt.Errorf("variant has no STABLE-VARIANT-ID or VIDEO: %s", line)
 	}
 
 	return &variant, nil

@@ -64,7 +64,7 @@ func (c *Client) ClipsCardsUser(ctx context.Context, args ClipsCardsUserArgs) (*
 	return &card, nil
 }
 
-func (c *Client) ClipMetadata(ctx context.Context, slug string) (*Clip, error) {
+func (c *Client) ShareClipRenderStatus(ctx context.Context, slug string) (*Clip, error) {
 	payload := Payload{
 		OperationName: "ShareClipRenderStatus",
 		Variables: map[string]any{

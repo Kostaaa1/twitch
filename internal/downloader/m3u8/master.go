@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 )
 
 type MasterPlaylist struct {
@@ -14,14 +16,17 @@ type MasterPlaylist struct {
 	ServingID       string
 	Cluster         string
 	UserCountry     string
-	Source          string
 	ManifestCluster string
 	Lists           []*VariantPlaylist
 	Serialized      string
+	SourceURL       string
 }
 
-func Master(fetchedPlaylist []byte) (*MasterPlaylist, error) {
-	master := &MasterPlaylist{Serialized: string(fetchedPlaylist)}
+func Master(sourceURL string, fetchedPlaylist []byte) (*MasterPlaylist, error) {
+	master := &MasterPlaylist{
+		SourceURL:  sourceURL,
+		Serialized: string(fetchedPlaylist),
+	}
 	if err := master.parse(); err != nil {
 		return nil, err
 	}
@@ -67,37 +72,47 @@ func (m *MasterPlaylist) parse() error {
 
 	for i := 0; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
-		if strings.HasPrefix(line, "#EXT-X-TWITCH-INFO:") {
+		switch {
+		case strings.HasPrefix(line, "#EXT-X-TWITCH-INFO:"):
 			m.parseLineInfo(line)
-		}
-		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
+		case strings.HasPrefix(line, "#EXT-X-MEDIA"):
+		case strings.HasPrefix(line, "#EXT-X-STREAM-INF:"):
 			list, err := parseVariantPlaylist(line, lines[i+1])
 			if err != nil {
 				return err
 			}
 			m.Lists = append(m.Lists, list)
-			if i >= len(lines) {
-				break
-			}
 		}
 	}
+
 	return nil
 }
 
-func (playlist *MasterPlaylist) VariantPlaylistByQuality(quality string) (*VariantPlaylist, error) {
-	if quality == "best" {
-		return playlist.Lists[0], nil
+func (playlist *MasterPlaylist) VariantPlaylistByQuality(quality unit.QualityKind) (*VariantPlaylist, error) {
+	if quality == unit.QualityAudioOnly {
+		for i := len(playlist.Lists) - 1; i >= 0; i-- {
+			list := playlist.Lists[i]
+			if list.StableVariantID == "audio_only" {
+				return list, nil
+			}
+		}
+		return nil, fmt.Errorf("audio playlist not found for master: %s", playlist.SourceURL)
 	}
-	if quality == "worst" {
-		return playlist.Lists[len(playlist.Lists)-1], nil
-	}
+
+	var last *VariantPlaylist
 	for _, list := range playlist.Lists {
-		if strings.HasPrefix(list.StableVariantID, quality) {
+		if list.Height == 0 {
+			continue
+		}
+		if list.Height <= quality.Height() {
 			return list, nil
 		}
+		last = list
 	}
-	if len(playlist.Lists) > 0 {
-		return playlist.Lists[0], nil
+
+	if last == nil {
+		return nil, fmt.Errorf("error: quality not found in master.m3u8: %s", quality)
 	}
-	return nil, fmt.Errorf("error: quality not found in master.m3u8: %s", quality)
+
+	return last, nil
 }

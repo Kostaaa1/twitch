@@ -28,7 +28,7 @@ type Map struct {
 }
 
 type MediaPlaylist struct {
-	Source         string
+	SourceURL      string
 	Version        string
 	Timestamp      string
 	PlaylistType   string
@@ -141,8 +141,8 @@ func (l *MediaPlaylist) parseExtInf(r *bufio.Reader, line string) error {
 	return nil
 }
 
-func ParseMediaPlaylist(r io.Reader, url string) (*MediaPlaylist, error) {
-	l := &MediaPlaylist{Source: url}
+func ParseMediaPlaylist(r io.Reader, sourceURL string) (*MediaPlaylist, error) {
+	l := &MediaPlaylist{SourceURL: sourceURL}
 
 	reader := bufio.NewReader(r)
 

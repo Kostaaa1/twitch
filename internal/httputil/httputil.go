@@ -55,7 +55,7 @@ func DoBytes(
 		if err != nil {
 			return nil, resp.StatusCode, fmt.Errorf("failed to read the error response: %v", err)
 		}
-		return b, resp.StatusCode, fmt.Errorf("invalid status %d: %s", resp.StatusCode, string(b))
+		return b, resp.StatusCode, fmt.Errorf("invalid status: status=%d url=%s response=%s", resp.StatusCode, url, string(b))
 	}
 
 	b, err := io.ReadAll(resp.Body)
@@ -90,7 +90,7 @@ func DoJSON(
 		if err != nil {
 			return fmt.Errorf("failed to read the error response: %v", err)
 		}
-		return fmt.Errorf("invalid status %d: %s", resp.StatusCode, string(b))
+		return fmt.Errorf("invalid status: status=%d url=%s response=%s", resp.StatusCode, url, string(b))
 	}
 
 	err = json.NewDecoder(resp.Body).Decode(dst)
