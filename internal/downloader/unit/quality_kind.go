@@ -38,7 +38,7 @@ const (
 
 func (qt QualityKind) FPS() int {
 	switch qt {
-	case Quality1080p60, Quality720p60:
+	case Quality1440p60, Quality1080p60, Quality720p60:
 		return 60
 	default:
 		return 30
@@ -47,6 +47,8 @@ func (qt QualityKind) FPS() int {
 
 func (qt QualityKind) String() string {
 	switch qt {
+	case Quality1440p60:
+		return "1440p60"
 	case Quality1080p60:
 		return "1080p60"
 	case Quality1080p30:

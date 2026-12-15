@@ -37,8 +37,6 @@ type Unit struct {
 }
 
 type Model struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
 	spinner   spinner.Model
 	width     int
 	program   *tea.Program
@@ -48,12 +46,8 @@ type Model struct {
 	units     []*Unit
 }
 
-func (m *Model) Send(msg Message) {
-	select {
-	case m.channel <- msg:
-	case <-m.ctx.Done():
-	}
-}
+func (m *Model) Send(msg Message) { m.program.Send(msg) }
+func (m *Model) Stop()            { m.program.Quit() }
 
 func (m *Model) markDone(u *Unit, err error) {
 	if u.done {
@@ -66,23 +60,16 @@ func (m *Model) markDone(u *Unit, err error) {
 
 type spinnerOpts func(m *Model)
 
-func WithCancelFunc(cancel context.CancelFunc) spinnerOpts {
-	return func(m *Model) {
-		m.cancel = cancel
-	}
-}
-
 func (m *Model) isDone() bool {
 	return len(m.units) == m.doneCount
 }
 
-func New(ctx context.Context, units []*Unit, opts ...spinnerOpts) *Model {
+func New(units []*Unit, opts ...spinnerOpts) *Model {
 	s := spinner.New()
 	s.Spinner = spinner.Dot
 	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("205"))
 
 	m := &Model{
-		ctx:       ctx,
 		spinner:   s,
 		doneCount: 0,
 		channel:   make(chan Message),
@@ -114,41 +101,36 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	for {
-		select {
-		case <-m.ctx.Done():
+		switch msg := msg.(type) {
+		case tea.QuitMsg:
 			return m.exit()
-		default:
-			switch msg := msg.(type) {
-			case tea.QuitMsg:
+
+		case tea.KeyMsg:
+			switch msg.String() {
+			case "q", "esc", "ctrl+c":
 				return m.exit()
-
-			case tea.KeyMsg:
-				switch msg.String() {
-				case "q", "esc", "ctrl+c":
-					return m.exit()
-				default:
-					return m, nil
-				}
-
-			case tea.WindowSizeMsg:
-				m.width = msg.Width
-				return m, nil
-
-			case Message:
-				m.updateModelUnit(msg)
-				var cmd tea.Cmd
-				m.spinner, cmd = m.spinner.Update(msg)
-				if m.isDone() {
-					return m.exit()
-				}
-				return m, tea.Batch(cmd, m.waitForMsg())
-
 			default:
-				m.updateTime()
-				var cmd tea.Cmd
-				m.spinner, cmd = m.spinner.Update(msg)
-				return m, cmd
+				return m, nil
 			}
+
+		case tea.WindowSizeMsg:
+			m.width = msg.Width
+			return m, nil
+
+		case Message:
+			m.updateModelUnit(msg)
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			if m.isDone() {
+				return m.exit()
+			}
+			return m, tea.Batch(cmd, m.waitForMsg())
+
+		default:
+			m.updateTime()
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			return m, cmd
 		}
 	}
 }
@@ -182,9 +164,9 @@ func (m Model) View() string {
 	return style.Render(str.String())
 }
 
-func (m *Model) Run() error {
+func (m *Model) Run(ctx context.Context) error {
 	defer close(m.channel)
-	m.program = tea.NewProgram(m)
+	m.program = tea.NewProgram(m, tea.WithContext(ctx))
 	if _, err := m.program.Run(); err != nil {
 		return err
 	}
@@ -196,7 +178,6 @@ func (m *Model) exit() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.exiting = true
-	m.cancel()
 	return m, tea.Quit
 }
 

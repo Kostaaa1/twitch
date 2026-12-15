@@ -211,13 +211,8 @@ func runProcess(
 
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
-	// cfg.Downloader.Spinner.Enabled = false
 	if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
-		spin := spinner.New(
-			ctx,
-			spinnerUnits,
-			spinner.WithCancelFunc(cancel),
-		)
+		spin := spinner.New(spinnerUnits)
 
 		twitchDl.SetProgressNotifier(func(p downloader.Progress) {
 			spin.Send(spinner.Message{
@@ -231,7 +226,7 @@ func runProcess(
 
 		mainGroup.Go(func() error {
 			defer cancel()
-			return spin.Run()
+			return spin.Run(ctx)
 		})
 	}
 

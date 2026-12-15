@@ -24,7 +24,7 @@ func (dl *Downloader) notifyProgress(u *unit.Unit, n int64) {
 	})
 }
 
-func (dl *Downloader) notifyDone(u *unit.Unit, err error) {
+func (dl *Downloader) notifyErr(u *unit.Unit, err error) {
 	if dl.notifyFn == nil {
 		return
 	}
@@ -32,6 +32,19 @@ func (dl *Downloader) notifyDone(u *unit.Unit, err error) {
 		ID:    u.ID.String(),
 		Label: u.Label(),
 		Error: err,
+		Bytes: 0,
+		Done:  true,
+	})
+}
+
+func (dl *Downloader) notifyDone(u *unit.Unit) {
+	if dl.notifyFn == nil {
+		return
+	}
+	dl.notifyFn(Progress{
+		ID:    u.ID.String(),
+		Label: u.Label(),
+		Error: nil,
 		Bytes: 0,
 		Done:  true,
 	})

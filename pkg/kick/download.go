@@ -25,7 +25,10 @@ func (c *Downloader) mediaPlaylist(ctx context.Context, unit *Unit) (string, *m3
 		return "", nil, err
 	}
 
-	master := m3u8.Master(res.BodyBytes)
+	master, err := m3u8.Master(res.BodyBytes)
+	if err != nil {
+		return "", nil, err
+	}
 
 	list, err := master.VariantPlaylistByQuality(unit.Quality)
 	if err != nil {

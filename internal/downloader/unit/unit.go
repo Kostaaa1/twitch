@@ -102,11 +102,11 @@ func WithTimestamps(start, end time.Duration) unitOption {
 
 func WithQuality(q string) unitOption {
 	return func(u *Unit) error {
-		q, err := ParseQuality(q)
+		quality, err := ParseQuality(q)
 		if err != nil {
 			return err
 		}
-		u.Quality = q
+		u.Quality = quality
 		return nil
 	}
 }

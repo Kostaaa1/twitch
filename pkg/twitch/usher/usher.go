@@ -19,9 +19,7 @@ var qualityFormats = map[string]struct {
 	Res    string
 	FPS    string
 }{
-	"chunked": {Format: "1440p60", Res: "2560x1440", FPS: "60"},
-	"1440p60": {Format: "1440p60", Res: "2560x1440", FPS: "60"},
-	// "chunked":    {Format: "1080p60", Res: "1920x1080", FPS: "60"},
+	"1440p60":    {Format: "1440p60", Res: "2560x1440", FPS: "60"},
 	"1080p60":    {Format: "1080p60", Res: "1920x1080", FPS: "60"},
 	"1080p30":    {Format: "1080p30", Res: "1920x1080", FPS: "30"},
 	"720p60":     {Format: "720p60", Res: "1280x720", FPS: "60"},
@@ -65,8 +63,13 @@ func (c *Client) StreamMasterPlaylist(ctx context.Context, channel string, maste
 	if code < http.StatusOK || code >= http.StatusMultipleChoices {
 		return nil, errors.New("master m3u8: got invalid status when fetched")
 	}
-	master := m3u8.Master(b)
+
+	master, err := m3u8.Master(b)
+	if err != nil {
+		return nil, err
+	}
 	master.Source = masterURL
+
 	return master, nil
 }
 
@@ -92,7 +95,7 @@ func (c *Client) MasterPlaylistVideo(ctx context.Context, vodID string, masterUR
 	if err != nil {
 		return nil, err
 	}
-	return m3u8.Master(b), nil
+	return m3u8.Master(b)
 }
 
 func parsePreviewURL(previewURL string) (string, string, error) {
@@ -114,11 +117,9 @@ func (c *Client) mockMasterPlaylist(ctx context.Context, vodID string) (*m3u8.Ma
 	if err != nil {
 		return nil, err
 	}
-
 	if previewURL == "" {
 		return nil, fmt.Errorf("failed to acquire previewURL for video: %s", vodID)
 	}
-
 	subdomain, id, err := parsePreviewURL(previewURL)
 	if err != nil {
 		return nil, err
@@ -158,12 +159,12 @@ func (c *Client) mockMasterPlaylist(ctx context.Context, vodID string) (*m3u8.Ma
 
 		if resp.StatusCode == http.StatusOK {
 			vp := &m3u8.VariantPlaylist{
-				Source:     listURL,
-				Bandwidth:  "", // ????
-				Codecs:     "avc1.64002A,mp4a.40.2",
-				Video:      value.Format,
-				Resolution: value.Res,
-				FrameRate:  value.FPS,
+				Source:          listURL,
+				Bandwidth:       "", // ????
+				Codecs:          "avc1.64002A,mp4a.40.2",
+				Resolution:      value.Res,
+				FrameRate:       value.FPS,
+				StableVariantID: value.Format,
 			}
 			master.Lists = append(master.Lists, vp)
 		}

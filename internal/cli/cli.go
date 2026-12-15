@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -75,9 +74,9 @@ func handleUnitInput(
 	} else {
 		u, err := unit.New(
 			input,
-			unit.WithQuality(quality),
 			unit.WithTimestamps(start, end),
 			unit.WithPath(dirPath),
+			unit.WithQuality(quality),
 		)
 
 		if err != nil {
@@ -91,6 +90,7 @@ func handleUnitInput(
 			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
 				ID:    u.ID.String(),
 				Label: u.Label(),
+				Err:   nil,
 			})
 		}
 	}
@@ -136,7 +136,7 @@ func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, []*spinner.Unit, erro
 	spinnerUnits := make([]*spinner.Unit, 0)
 
 	for _, input := range pu.Inputs {
-		if filepath.Ext(input) != "" {
+		if _, err := os.Stat(input); !os.IsNotExist(err) {
 			inputUnits, err := parseUnitsFile(input)
 			if err != nil {
 				return nil, nil, nil, err

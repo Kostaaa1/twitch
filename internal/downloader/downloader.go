@@ -316,17 +316,19 @@ func (dl *Downloader) fetchSegment(ctx context.Context, u *unit.Unit, segURL str
 	return nil, fmt.Errorf("failed to fetch the segment: url=%s", segURL)
 }
 
-func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
-	defer dl.notifyDone(u, err)
+func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) error {
+	defer dl.notifyDone(u)
 
 	src, err := dl.ResolveMediaSource(ctx, u)
 	if err != nil {
+		dl.notifyErr(u, err)
 		return err
 	}
 
 	if u.Writer() == nil {
 		f, err := dl.openFile(ctx, u, src)
 		if err != nil {
+			dl.notifyErr(u, err)
 			return err
 		}
 		defer f.Close()

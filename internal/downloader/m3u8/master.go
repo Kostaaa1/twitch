@@ -7,24 +7,25 @@ import (
 )
 
 type MasterPlaylist struct {
-	Origin          string `m3u8:"ORIGIN"`
-	B               bool   `m3u8:"B"`
-	Region          string `m3u8:"REGION"`
-	UserIP          string `m3u8:"USER-IP"`
-	ServingID       string `m3u8:"SERVING-ID"`
-	Cluster         string `m3u8:"CLUSTER"`
-	UserCountry     string `m3u8:"USER-COUNTRY"`
+	Origin          string
+	B               bool
+	Region          string
+	UserIP          string
+	ServingID       string
+	Cluster         string
+	UserCountry     string
 	Source          string
-	ManifestCluster string `m3u8:"MANIFEST-CLUSTER"`
+	ManifestCluster string
 	Lists           []*VariantPlaylist
 	Serialized      string
 }
 
-// TODO: ALL PARSING MUST GO THROUGH READER
-func Master(fetchedPlaylist []byte) *MasterPlaylist {
+func Master(fetchedPlaylist []byte) (*MasterPlaylist, error) {
 	master := &MasterPlaylist{Serialized: string(fetchedPlaylist)}
-	master.parse()
-	return master
+	if err := master.parse(); err != nil {
+		return nil, err
+	}
+	return master, nil
 }
 
 func (m *MasterPlaylist) parseLineInfo(line string) {
@@ -61,7 +62,7 @@ func (m *MasterPlaylist) parseLineInfo(line string) {
 	}
 }
 
-func (m *MasterPlaylist) parse() {
+func (m *MasterPlaylist) parse() error {
 	lines := strings.Split(m.Serialized, "\n")
 
 	for i := 0; i < len(lines); i++ {
@@ -70,24 +71,33 @@ func (m *MasterPlaylist) parse() {
 			m.parseLineInfo(line)
 		}
 		if strings.HasPrefix(line, "#EXT-X-STREAM-INF:") {
-			vl := parseVariantPlaylist(line, lines[i+1])
-			m.Lists = append(m.Lists, vl)
-			i += 2
+			list, err := parseVariantPlaylist(line, lines[i+1])
+			if err != nil {
+				return err
+			}
+			m.Lists = append(m.Lists, list)
 			if i >= len(lines) {
 				break
 			}
 		}
 	}
+	return nil
 }
 
-func (playlist *MasterPlaylist) VariantPlaylistByQuality(q string) (*VariantPlaylist, error) {
+func (playlist *MasterPlaylist) VariantPlaylistByQuality(quality string) (*VariantPlaylist, error) {
+	if quality == "best" {
+		return playlist.Lists[0], nil
+	}
+	if quality == "worst" {
+		return playlist.Lists[len(playlist.Lists)-1], nil
+	}
 	for _, list := range playlist.Lists {
-		if q == "best" && strings.HasPrefix(list.Video, "chunked") || strings.HasPrefix(list.Video, q) {
+		if strings.HasPrefix(list.StableVariantID, quality) {
 			return list, nil
 		}
 	}
-	// if len(playlist.Lists) > 0 {
-	// 	return playlist.Lists[0], nil
-	// }
-	return nil, fmt.Errorf("error: quality not found in master.m3u8: %s", q)
+	if len(playlist.Lists) > 0 {
+		return playlist.Lists[0], nil
+	}
+	return nil, fmt.Errorf("error: quality not found in master.m3u8: %s", quality)
 }
