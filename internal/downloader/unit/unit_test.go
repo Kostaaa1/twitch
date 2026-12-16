@@ -87,9 +87,9 @@ func TestUnits_PlaylistURL(t *testing.T) {
 		name   string
 		input  string
 		kind   MediaKind
-		target string // only checked for masters: media playlists don't contain a VOD ID or channel reliably
-		master string // expected masterPlaylistURL, "" means nil
-		media  string // expected mediaPlaylistURL, "" means nil
+		target string
+		master string
+		media  string
 	}{
 		{"vod master", vodMasterURL, KindVOD, "2955484406", vodMasterURL, ""},
 		{"vod master, old path", vodMasterOldURL, KindVOD, "2955484406", vodMasterOldURL, ""},

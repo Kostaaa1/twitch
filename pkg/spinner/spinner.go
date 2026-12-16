@@ -55,6 +55,7 @@ func (m *Model) SendDone(id, label string, err error) {
 		Error: err,
 	})
 }
+
 func (m *Model) SendProgress(id, label string, n int64) {
 	m.program.Send(Message{
 		ID:    id,
@@ -64,6 +65,7 @@ func (m *Model) SendProgress(id, label string, n int64) {
 		Done:  false,
 	})
 }
+
 func (m *Model) Stop() { m.program.Quit() }
 
 func (m *Model) markDone(u *Unit, err error) {

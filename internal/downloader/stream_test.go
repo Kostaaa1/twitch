@@ -7,8 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// segs allocates new segments on every call, like parsing a freshly polled
-// playlist does: the same URI never has the same address twice.
 func segs(uris ...string) []*m3u8.Segment {
 	out := make([]*m3u8.Segment, 0, len(uris))
 	for _, uri := range uris {
@@ -30,7 +28,7 @@ func segURIs(segments []*m3u8.Segment) []string {
 func TestSliceFrom(t *testing.T) {
 	tests := []struct {
 		name     string
-		last     *m3u8.Segment // nil: nothing recorded yet
+		last     *m3u8.Segment
 		playlist []*m3u8.Segment
 		send     []string
 		newLast  *m3u8.Segment
@@ -48,7 +46,7 @@ func TestSliceFrom(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			send, newLast := sliceFrom(tc.playlist, tc.last)
 			require.Equal(t, tc.send, segURIs(send))
-			require.Equal(t, tc.newLast, newLast) // compares values, not addresses
+			require.Equal(t, tc.newLast, newLast)
 		})
 	}
 }
@@ -57,10 +55,10 @@ func TestSliceFrom_AcrossPolls(t *testing.T) {
 	polls := [][]*m3u8.Segment{
 		segs("A", "B", "C"),
 		segs("B", "C", "D"),
-		segs("B", "C", "D"), // nothing new
-		segs(),              // empty playlist
+		segs("B", "C", "D"),
+		segs(),
 		segs("C", "D", "E"),
-		segs("H", "I"), // missed F and G
+		segs("H", "I"),
 	}
 
 	var last *m3u8.Segment

@@ -1,14 +1,5 @@
 package downloader
 
-// Template tests. The unit gets its MediaInfo after the GQL fetch; here it is
-// set directly. ParseFilenameTemplate returns a relative path without extension.
-//
-// Placeholders: {channel} {clipper} {title} {id} {slug} {stream_id} {quality} {date} {time}
-// {date} -> 2006-01-02, {time} -> 15-04-05 (no colons, they're not allowed on Windows)
-
-// renderTemplate builds a unit the way the CLI does, attaches MediaInfo as if it
-// had already been fetched, and renders tmpl with a downloader that uses tmpl
-// for every media kind.
 // func renderTemplate(t *testing.T, tmpl string, meta unit.MediaInfo) (string, error) {
 // 	t.Helper()
 // 	u := unit.New(meta.ID)
@@ -53,7 +44,7 @@ package downloader
 // 		name string
 // 		tmpl string
 // 		data unit.MediaInfo
-// 		want string // slash-separated, compared with filepath.FromSlash
+// 		want string
 // 	}{
 // 		{"video", "{date}_{title}_{id}", vodMeta, "2026-11-23_GTA RP day 3_2926188923"},
 // 		{"clip", "{channel}/clips/{date}_{title}_{id}", clipMeta, "xqc/clips/2026-11-20_insane play_DeliciousDelightfulPicklesWOOP"},
@@ -130,7 +121,6 @@ package downloader
 // 			with(vodMeta, func(d *unit.MediaInfo) { d.Name = strings.Repeat("a", 300) }),
 // 			strings.Repeat("a", 60) + "_2926188923"},
 // 		{"cut never splits a multi-byte character", "{title}",
-// 			// 1 + 20*4 = 81 bytes; 15 squids would be 61 bytes, so only 14 fit
 // 			with(vodMeta, func(d *unit.MediaInfo) { d.Name = "a" + strings.Repeat("🦑", 20) }),
 // 			"a" + strings.Repeat("🦑", 14)},
 // 	}

@@ -106,6 +106,7 @@ func WithQuality(q string) unitOption {
 			return err
 		}
 		u.Quality = quality
+		u.SelectedQuality = quality.String()
 		return nil
 	}
 }

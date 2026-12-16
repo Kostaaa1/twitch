@@ -5,28 +5,27 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 )
 
-func discoverQuality(videoQualities []gql.VideoQuality, target unit.QualityKind) (string, error) {
+func discoverQuality(qualities []gql.DownloadQuality, target unit.QualityKind) (string, error) {
 	if target == unit.QualityAudioOnly {
-		for i := len(videoQualities) - 1; i >= 0; i-- {
-			vq := videoQualities[i]
-			if vq.StableVariantID == "audio_only" {
-				return vq, nil
-			}
-		}
-		return "", fmt.Errorf("audio playlist not found for clip: %s", "todo: add clip slug")
+		return "", fmt.Errorf("clips audio only is currently not supported")
 	}
 
 	var lastURL string
-	for _, vq := range videoQualities {
-		if vq.Height == 0 {
+	for _, vq := range qualities {
+		h, err := strconv.Atoi(vq.Quality)
+		if err != nil {
+			return "", err
+		}
+		if h == 0 {
 			continue
 		}
-		if vq.Height <= target.Height() {
+		if h <= target.Height() {
 			return vq.SourceURL, nil
 		}
 		lastURL = vq.SourceURL
@@ -45,7 +44,7 @@ func (dl *Downloader) ClipSourceURL(ctx context.Context, slug string, quality un
 		return "", err
 	}
 	at := clip.PlaybackAccessToken
-	clipSrc, err := discoverQuality(clip.Assets[0].VideoQualities, quality.String())
+	clipSrc, err := discoverQuality(clip.Assets[0].DownloadQualities, quality)
 	if err != nil {
 		return "", err
 	}

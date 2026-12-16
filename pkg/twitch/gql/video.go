@@ -15,14 +15,12 @@ const (
 	SortViews    VideoSort = "VIEWS"
 	SortTrending VideoSort = "TRENDING"
 
-	VideoKindAll       VideoBroadcastKind = "ALL"       // Past broadcasts
-	VideoKindArchive   VideoBroadcastKind = "ARCHIVE"   // Past broadcasts
-	VideoKindHighlight VideoBroadcastKind = "HIGHLIGHT" // Highlights
-	VideoKindUpload    VideoBroadcastKind = "UPLOAD"    // Uploads
+	VideoKindAll       VideoBroadcastKind = "ALL"
+	VideoKindArchive   VideoBroadcastKind = "ARCHIVE"
+	VideoKindHighlight VideoBroadcastKind = "HIGHLIGHT"
+	VideoKindUpload    VideoBroadcastKind = "UPLOAD"
 )
 
-// playbackAccessTokenQuery is shared by stream and video access token requests;
-// isLive/isVod variables select which token is returned.
 const playbackAccessTokenQuery = `query PlaybackAccessToken_Template($login: String!, $isLive: Boolean!, $vodID: ID!, $isVod: Boolean!, $playerType: String!) {
 	streamPlaybackAccessToken(channelName: $login, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) @include(if: $isLive) {
 		value
@@ -69,14 +67,10 @@ func (tw *Client) VideoCommentsByOffsetOrCursor(
 	vodID string,
 	offset int,
 ) (*VideoCommentsByOffsetOrCursor, error) {
-	payload := Payload{
-		OperationName: "VideoCommentsByOffsetOrCursor",
-		Variables: map[string]any{
-			"videoID":              vodID,
-			"contentOffsetSeconds": offset,
-		},
-		Extensions: commonExtensions("b70a3591ff0f4e0313d126c6a1502d79a1c02baebb288227c582044aa76adf6a"),
-	}
+	payload := persistedPayload("VideoCommentsByOffsetOrCursor", map[string]any{
+		"videoID":              vodID,
+		"contentOffsetSeconds": offset,
+	})
 
 	var comments VideoCommentsByOffsetOrCursor
 
@@ -88,14 +82,10 @@ func (tw *Client) VideoCommentsByOffsetOrCursor(
 }
 
 func (tw *Client) VideoMetadata(ctx context.Context, vodID string) (*VideoMetadata, error) {
-	payload := Payload{
-		OperationName: "VideoMetadata",
-		Variables: map[string]any{
-			"channelLogin": "",
-			"videoID":      vodID,
-		},
-		Extensions: commonExtensions("45111672eea2e507f8ba44d101a61862f9c56b11dee09a15634cb75cb9b9084d"),
-	}
+	payload := persistedPayload("VideoMetadata", map[string]any{
+		"channelLogin": "",
+		"videoID":      vodID,
+	})
 
 	var vod VideoMetadata
 	if err := sendGqlLoadAndDecode(ctx, tw.http, &vod, payload); err != nil {
@@ -156,17 +146,13 @@ func (tw *Client) FilterableVideoTowerVideos(
 		return nil, err
 	}
 
-	payload := Payload{
-		OperationName: "FilterableVideoTower_Videos",
-		Variables: map[string]any{
-			"includePreviewBlur": false,
-			"limit":              args.Limit,
-			"channelOwnerLogin":  args.Channel,
-			"broadcastType":      args.BroadcasterType,
-			"videoSort":          args.VideoSort,
-		},
-		Extensions: commonExtensions("67004f7881e65c297936f32c75246470629557a393788fb5a69d6d9a25a8fd5f"),
-	}
+	payload := persistedPayload("FilterableVideoTower_Videos", map[string]any{
+		"includePreviewBlur": false,
+		"limit":              args.Limit,
+		"channelOwnerLogin":  args.Channel,
+		"broadcastType":      args.BroadcasterType,
+		"videoSort":          args.VideoSort,
+	})
 
 	var videos FilterableVideoTower_Videos
 	if err := sendGqlLoadAndDecode(ctx, tw.http, &videos, payload); err != nil {
@@ -195,14 +181,10 @@ func (tw *Client) ChannelRoot_AboutPanel(
 	ctx context.Context,
 	channel string,
 ) (*ChannelRoot_AboutPanel, error) {
-	payload := Payload{
-		OperationName: "ChannelRoot_AboutPanel",
-		Variables: map[string]any{
-			"channelLogin": channel,
-			"skipSchedule": true,
-		},
-		Extensions: commonExtensions("3b9cd4edd28e8e6f7ba6152a56157bc2b1c1a8f6e81d70808ad1b85250e5288f"),
-	}
+	payload := persistedPayload("ChannelRoot_AboutPanel", map[string]any{
+		"channelLogin": channel,
+		"skipSchedule": true,
+	})
 
 	var about ChannelRoot_AboutPanel
 	if err := sendGqlLoadAndDecode(ctx, tw.http, &about, payload); err != nil {

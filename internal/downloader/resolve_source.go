@@ -2,7 +2,6 @@ package downloader
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/m3u8"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
@@ -23,8 +22,8 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 		if err != nil {
 			return nil, err
 		}
-		fmt.Println("clip source", clipSrc)
 		src.ClipSourceURL = clipSrc
+
 	case unit.KindLivestream:
 		if u.MediaPlaylistURL == "" {
 			masterURL := u.MasterPlaylistURL
@@ -39,8 +38,6 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 			if err != nil {
 				return nil, err
 			}
-			fmt.Println("master", master.Serialized)
-
 			variant, err := master.VariantPlaylistByQuality(u.Quality)
 			if err != nil {
 				return nil, err
@@ -103,6 +100,3 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 
 	return src, nil
 }
-
-// 1440 clip
-// https://d1ndex63qxojbr.cloudfront.net/nauth/46bf26da-9575-4c84-ac9c-ce1c2d24b62e/landscape/hevc/1440/index.mp4?token=%7B%22authorization%22%3A%7B%22forbidden%22%3Afalse%2C%22reason%22%3A%22%22%7D%2C%22clip_slug%22%3A%22CoyExquisiteSpiderPanicBasket-QMNMK6z6HSSbgtw2%22%2C%22device_id%22%3A%2247d8406c32a84114bf885015f55d303e%22%2C%22expires%22%3A1797415775%2C%22user_id%22%3A%22972597583%22%2C%22version%22%3A3%7D&sig=87c9f5e0a7d8425d70cf4e0445f26e030d6af051

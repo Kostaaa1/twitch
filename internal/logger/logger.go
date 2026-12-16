@@ -5,16 +5,13 @@ import (
 	"log/slog"
 )
 
-func New(w io.Writer, vc int) *slog.Logger {
-	var lvl slog.Level
-	switch vc {
-	case 1:
+func New(w io.Writer, verbosity int) *slog.Logger {
+	lvl := slog.LevelWarn
+	switch {
+	case verbosity >= 2:
+		lvl = slog.LevelDebug
+	case verbosity == 1:
 		lvl = slog.LevelInfo
-	case 2:
-		lvl = slog.LevelDebug
-	case 3:
-		lvl = slog.LevelDebug
 	}
-	opts := &slog.HandlerOptions{Level: lvl}
-	return slog.New(slog.NewJSONHandler(w, opts))
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: lvl}))
 }

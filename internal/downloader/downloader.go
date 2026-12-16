@@ -67,14 +67,17 @@ func WithLogger(log *slog.Logger) downloaderOptFn {
 }
 
 func New(gql *gql.Client, http *http.Client, opts ...downloaderOptFn) *Downloader {
+	templates := DefaultFilenameTemplates()
 	dl := &Downloader{
-		usher:        usher.New(http, gql),
-		gql:          gql,
-		http:         http,
-		retryMuteSeg: true,
-		transfer:     defaultTransfer(),
-		templates:    DefaultFilenameTemplates(),
-		log:          slog.New(slog.DiscardHandler),
+		usher:             usher.New(http, gql),
+		gql:               gql,
+		http:              http,
+		retryMuteSeg:      true,
+		transfer:          defaultTransfer(),
+		templates:         templates,
+		log:               slog.New(slog.DiscardHandler),
+		disabledOverwrite: false,
+		notifyFn:          nil,
 	}
 	for _, opt := range opts {
 		opt(dl)

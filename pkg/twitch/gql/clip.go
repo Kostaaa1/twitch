@@ -42,19 +42,15 @@ func (c *Client) ClipsCardsUser(ctx context.Context, args ClipsCardsUserArgs) (*
 		return nil, err
 	}
 
-	payload := Payload{
-		OperationName: "ClipsCards__User",
-		Variables: map[string]any{
-			"login": args.Channel,
-			"limit": args.Limit,
-			"criteria": map[string]any{
-				"filter":                         args.Filter,
-				"shouldFilterByDiscoverySetting": true,
-			},
-			"cursor": nil,
+	payload := persistedPayload("ClipsCards__User", map[string]any{
+		"login": args.Channel,
+		"limit": args.Limit,
+		"criteria": map[string]any{
+			"filter":                         args.Filter,
+			"shouldFilterByDiscoverySetting": true,
 		},
-		Extensions: commonExtensions("1cd671bfa12cec480499c087319f26d21925e9695d1f80225aae6a4354f23088"),
-	}
+		"cursor": nil,
+	})
 
 	var card ClipsCardsUser
 	if err := sendGqlLoadAndDecode(ctx, c.http, &card, payload); err != nil {
@@ -65,14 +61,9 @@ func (c *Client) ClipsCardsUser(ctx context.Context, args ClipsCardsUserArgs) (*
 }
 
 func (c *Client) ShareClipRenderStatus(ctx context.Context, slug string) (*Clip, error) {
-	payload := Payload{
-		OperationName: "ShareClipRenderStatus",
-		Variables: map[string]any{
-			"slug": slug,
-		},
-		Extensions: commonExtensions("324783ea014524fa10a88739aa507de7a52f9624574dba9739a52b8c97d885cf"),
-	}
-
+	payload := persistedPayload("ShareClipRenderStatus", map[string]any{
+		"slug": slug,
+	})
 	var data struct {
 		Clip Clip `json:"clip"`
 	}
@@ -82,7 +73,6 @@ func (c *Client) ShareClipRenderStatus(ctx context.Context, slug string) (*Clip,
 	if data.Clip.ID == "" {
 		return nil, fmt.Errorf("failed to get the clip data for %s", slug)
 	}
-
 	return &data.Clip, nil
 }
 

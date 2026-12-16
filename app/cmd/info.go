@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
 
 	"github.com/Kostaaa1/twitch/internal/cli"
+	"github.com/Kostaaa1/twitch/internal/config"
 	"github.com/Kostaaa1/twitch/pkg/twitch/gql"
 	"github.com/spf13/cobra"
 )
@@ -19,6 +21,17 @@ type flags struct {
 var infoArgs flags
 
 func runInfoCommand(args []string) error {
+	if len(args) == 0 {
+		cfg, err := config.Get()
+		if err != nil {
+			return err
+		}
+		if cfg.User.DisplayName == "" {
+			return errors.New("invalid usage: info <channel_name>")
+		}
+		args = append(args, cfg.User.DisplayName)
+	}
+
 	c := gql.New(http.DefaultClient)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -58,9 +71,6 @@ var infoCmd = &cobra.Command{
 	Short: "",
 	Long:  ``,
 	Run: func(cmd *cobra.Command, args []string) {
-		if len(args) == 0 {
-			log.Fatal("invalid usage: info <channel_name>")
-		}
 		if err := runInfoCommand(args); err != nil {
 			log.Fatal(err)
 		}

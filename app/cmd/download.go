@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/Kostaaa1/twitch/internal/cli"
@@ -27,9 +29,11 @@ import (
 
 var (
 	threads    int
-	dirPath    string
+	path       string
+	output     string
 	quality    string
 	watch      bool
+	logFile    bool
 	start, end time.Duration
 	verbose    int
 
@@ -180,20 +184,23 @@ func collectChannelUnits(
 func runProcess(
 	cfg *config.Config,
 	httpClient *http.Client,
+	l *slog.Logger,
+	template *downloader.FilenameTemplate,
 	args []string,
 ) error {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer cancel()
-
-	gqlClient := gql.New(httpClient)
 
 	parseUnit := cli.ParseUnit{
 		Inputs:  args,
 		Quality: quality,
 		Start:   start,
 		End:     end,
-		DirPath: dirPath,
+		Path:    path,
+		Output:  output,
 	}
+
+	gqlClient := gql.New(httpClient)
 
 	if len(channels) > 0 {
 		if err := collectChannelUnits(ctx, gqlClient, &parseUnit.Inputs); err != nil {
@@ -201,19 +208,18 @@ func runProcess(
 		}
 	}
 
-	twitchUnits, kickUnits, spinnerUnits, err := cli.ParseUnits(parseUnit)
+	twitchUnits, _, spinnerUnits, err := cli.ParseUnits(parseUnit)
 	if err != nil {
 		return err
 	}
-	_ = kickUnits
 
-	l := slog.New(slog.DiscardHandler)
-	if verbose > 0 {
-		l = logger.New(os.Stderr, verbose)
-		cfg.Downloader.Spinner.Enabled = false
-	}
+	twitchDl := downloader.New(
+		gqlClient,
+		httpClient,
+		downloader.WithFilenameTemplates(template),
+		downloader.WithLogger(l),
+	)
 
-	twitchDl := downloader.New(gqlClient, httpClient)
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
 	var spin *spinner.Model
@@ -223,7 +229,8 @@ func runProcess(
 				l.Error("invalid input", "input", u.ID, "error", u.Err)
 			}
 		}
-	} else if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
+	}
+	if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
 		spin = spinner.New(spinnerUnits)
 	}
 
@@ -254,31 +261,76 @@ func runProcess(
 	return mainGroup.Wait()
 }
 
+func getLogger() (*slog.Logger, error) {
+	l := slog.New(slog.DiscardHandler)
+	if verbose > 0 {
+		logW := os.Stderr
+		if logFile {
+			f, err := config.OpenFileLogger()
+			if err != nil {
+				return nil, err
+			}
+			defer f.Close()
+			logW = f
+		}
+		l = logger.New(logW, verbose)
+	}
+	return l, nil
+}
+
+func getFilenameTemplates(cfg config.Config) *downloader.FilenameTemplate {
+	templates := downloader.DefaultFilenameTemplates()
+	if cfg.Downloader.NamingTemplates != nil {
+		if cfg.Downloader.NamingTemplates.Clip != "" {
+			templates.Clip = cfg.Downloader.NamingTemplates.Clip
+		}
+		if cfg.Downloader.NamingTemplates.Stream != "" {
+			templates.Stream = cfg.Downloader.NamingTemplates.Stream
+		}
+		if cfg.Downloader.NamingTemplates.Video != "" {
+			templates.Video = cfg.Downloader.NamingTemplates.Video
+		}
+	}
+	if output != "" && output != "-" {
+		templates.Clip = output
+		templates.Video = output
+		templates.Stream = output
+	}
+	return templates
+}
+
 func runDownloadCmd(args []string) error {
 	cfg, err := config.Get()
 	if err != nil {
 		return err
 	}
-	defer func() {
-		// TODO: avoid saving when not changed
-		// if err := config.Save(cfg); err != nil {
-		// 	log.Fatal(err)
-		// }
-	}()
 
-	if dirPath == "" {
-		dirPath = cfg.Downloader.Path
+	// TODO: avoid saving when not changed
+	// defer func() {
+	// if err := config.Save(cfg); err != nil {
+	// 	log.Fatal(err)
+	// }
+	// }()
+
+	l, err := getLogger()
+	if err != nil {
+		return err
 	}
+
+	if path == "" {
+		path = cfg.Downloader.Path
+	}
+	templates := getFilenameTemplates(*cfg)
 
 	httpClient := &http.Client{
 		Transport: httputil.NewBrowserTransport(
 			http.DefaultTransport,
 			httputil.WithBrowserMimic(),
-			// httputil.WithLog(log),
+			httputil.WithLog(l),
 		),
 	}
 
-	return runProcess(cfg, httpClient, args)
+	return runProcess(cfg, httpClient, l, templates, args)
 }
 
 var cmd = &cobra.Command{
@@ -294,13 +346,17 @@ var cmd = &cobra.Command{
 
 func init() {
 	flagset := cmd.PersistentFlags()
-	flagset.CountVarP(&verbose, "v", "v", "print logs to stderr instead of showing the spinner")
-	flagset.IntVarP(&threads, "threads", "t", 0, "")
-	flagset.StringVarP(&dirPath, "path", "p", "", "download destination")
+	flagset.StringVarP(&path, "path", "p", "", "`directory` to save downloads in (default: path from config)")
+	flagset.StringVarP(&output, "output", "o", "", "filename `template`, relative to --path, or '-' to write media to stdout (default: templates from config)\n"+
+		"placeholders: {channel} {title} {id} {quality} {date} {time} {current_date} {clipper} {stream_id}\n"+
+		"file extension is added automatically, example: \"{channel}/{date}_{title}\"")
 	flagset.StringVarP(&quality, "quality", "q", "", "quality for units")
-	flagset.DurationVarP(&start, "start", "s", 0, "start timestamp for VOD units")
-	flagset.DurationVarP(&end, "end", "e", 0, "end timestamp for VOD units")
+	flagset.DurationVarP(&start, "start", "s", 0, "start timestamp for VOD units (default: 0)")
+	flagset.DurationVarP(&end, "end", "e", 0, "end timestamp for VOD units (default: 0)")
 	flagset.BoolVarP(&watch, "watch", "w", false, "watch Twitch channels and automatically start recording when livestreams go online; can be used as a background process")
+	flagset.CountVarP(&verbose, "v", "v", "print logs to stderr instead of showing the spinner")
+	flagset.BoolVar(&logFile, "log-file", false, "store logs in a file: useful for debugging and tracking http requests")
+	flagset.IntVarP(&threads, "threads", "t", 0, "")
 	// flagset.StringVar(&resumeDownload, "", "w", false, "")
 	// flagset.StringVar(&resume_download, "resume", false, "first check selected output dir,")
 	// new flags: per channel download

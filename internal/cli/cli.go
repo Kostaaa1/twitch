@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Kostaaa1/twitch/internal/downloader"
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
 	"github.com/Kostaaa1/twitch/pkg/kick"
 	"github.com/Kostaaa1/twitch/pkg/spinner"
@@ -63,6 +64,7 @@ func handleUnitInput(
 	quality string,
 	start, end time.Duration,
 	dirPath string,
+	output string,
 ) {
 	if isKickUnit(input) {
 		u := kick.NewUnit(
@@ -79,7 +81,6 @@ func handleUnitInput(
 			unit.WithPath(dirPath),
 			unit.WithQuality(quality),
 		)
-
 		if err != nil {
 			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
 				ID:    input,
@@ -87,6 +88,9 @@ func handleUnitInput(
 				Err:   err,
 			})
 		} else {
+			if output == "-" {
+				u.SetWriter(os.Stdout)
+			}
 			*units = append(*units, u)
 			*spinnerUnits = append(*spinnerUnits, &spinner.Unit{
 				ID:    u.ID.String(),
@@ -129,7 +133,9 @@ type ParseUnit struct {
 	Inputs     []string
 	Quality    string
 	Start, End time.Duration
-	DirPath    string
+	Output     string
+	Path       string
+	templates  downloader.FilenameTemplate
 }
 
 type inputKind int
@@ -157,18 +163,19 @@ func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, []*spinner.Unit, erro
 	for _, input := range pu.Inputs {
 		switch classifyInput(input) {
 		case inputUnitsFile:
-			inputUnits, err := parseUnitsFile(input)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			for _, unit := range inputUnits {
-				if unit.Output == "" {
-					unit.Output = pu.DirPath
-				}
-				handleUnitInput(&spinnerUnits, &units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output)
-			}
+			// TODO: experiment with file input at the end
+			// inputUnits, err := parseUnitsFile(input)
+			// if err != nil {
+			// 	return nil, nil, nil, err
+			// }
+			// for _, unit := range inputUnits {
+			// 	if unit.Output == "" {
+			// 		unit.Output = pu.DirPath
+			// 	}
+			// 	handleUnitInput(&spinnerUnits, &units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output)
+			// }
 		case inputOther, inputURL:
-			handleUnitInput(&spinnerUnits, &units, input, pu.Quality, pu.Start, pu.End, pu.DirPath)
+			handleUnitInput(&spinnerUnits, &units, input, pu.Quality, pu.Start, pu.End, pu.Path, pu.Output)
 		}
 	}
 

@@ -131,6 +131,12 @@ type VideoQuality struct {
 	Typename   string      `json:"__typename"`
 }
 
+type DownloadQuality struct {
+	Quality   string `json:"quality"`
+	SourceURL string `json:"sourceURL"`
+	Typename  string `json:"__typename"`
+}
+
 type ClipAccessToken struct {
 	ID                  string              `json:"id"`
 	PlaybackAccessToken PlaybackAccessToken `json:"playbackAccessToken"`
@@ -568,16 +574,14 @@ type Login struct {
 	Login string `json:"login"`
 }
 
-// MediaInfo is the small set of fields needed to name a downloaded file.
 type MediaInfo struct {
 	Title     string
-	Channel   string    // broadcaster login
-	Clipper   string    // clips only: login of the user who made the clip
-	StreamID  string    // streams only: ID of the current broadcast
-	CreatedAt time.Time // VOD/clip creation time, or when the stream went live
+	Channel   string
+	Clipper   string
+	StreamID  string
+	CreatedAt time.Time
 }
 
-// Only one of the fields is set, depending on isVod/isClip/isLive.
 type MediaInfo_Template struct {
 	Video *struct {
 		Title     string    `json:"title"`

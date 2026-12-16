@@ -19,12 +19,12 @@ func New(creds *auth.OAuthCreds, opts ...clientOpts) (*Client, error) {
 	if creds == nil {
 		return nil, auth.ErrOAuthCredentialsRequired
 	}
-	c := &Client{oauthCreds: creds}
+	c := &Client{
+		oauthCreds: creds,
+		http:       http.DefaultClient,
+	}
 	for _, opt := range opts {
 		opt(c)
-	}
-	if c.http == nil {
-		c.http = http.DefaultClient
 	}
 	return c, nil
 }

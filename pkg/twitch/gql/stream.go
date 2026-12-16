@@ -17,13 +17,9 @@ func (gql *Client) ShelfContentEdge() {
 // }
 
 func (tw *Client) UseLiveBroadcast(ctx context.Context, channelName string) (*UseLiveBroadcast, error) {
-	payload := Payload{
-		OperationName: "UseLiveBroadcast",
-		Variables: map[string]any{
-			"channelLogin": channelName,
-		},
-		Extensions: commonExtensions("0b47cc6d8c182acd2e78b81c8ba5414a5a38057f2089b1bbcfa6046aae248bd2"),
-	}
+	payload := persistedPayload("UseLiveBroadcast", map[string]any{
+		"channelLogin": channelName,
+	})
 
 	var broadcast UseLiveBroadcast
 	if err := sendGqlLoadAndDecode(ctx, tw.http, &broadcast, payload); err != nil {
@@ -34,18 +30,14 @@ func (tw *Client) UseLiveBroadcast(ctx context.Context, channelName string) (*Us
 }
 
 func (tw *Client) StreamMetadata(ctx context.Context, channel string) (*NielsenContentMetadata, error) {
-	payload := Payload{
-		OperationName: "NielsenContentMetadata",
-		Variables: map[string]any{
-			"isCollectionContent": false,
-			"isLiveContent":       true,
-			"isVODContent":        false,
-			"collectionID":        "",
-			"login":               channel,
-			"vodID":               "",
-		},
-		Extensions: commonExtensions("2dbf505ee929438369e68e72319d1106bb3c142e295332fac157c90638968586"),
-	}
+	payload := persistedPayload("NielsenContentMetadata", map[string]any{
+		"isCollectionContent": false,
+		"isLiveContent":       true,
+		"isVODContent":        false,
+		"collectionID":        "",
+		"login":               channel,
+		"vodID":               "",
+	})
 
 	var stream NielsenContentMetadata
 	if err := sendGqlLoadAndDecode(ctx, tw.http, &stream, payload); err != nil {
