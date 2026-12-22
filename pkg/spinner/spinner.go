@@ -2,7 +2,7 @@ package spinner
 
 import (
 	"context"
-	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,8 +12,11 @@ import (
 )
 
 var (
-	colorMuted = lipgloss.Color("#8B8B8B")
-	mutedStyle = lipgloss.NewStyle().Foreground(colorMuted)
+	colorMuted         = lipgloss.Color("#8B8B8B")
+	mutedStyle         = lipgloss.NewStyle().Foreground(colorMuted)
+	redForegroundStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("9")).Bold(true)
+	progressStyle      = lipgloss.NewStyle().PaddingLeft(3)
+	progressSep        = " . "
 )
 
 type Message struct {
@@ -29,11 +32,11 @@ type Unit struct {
 	Label string
 	Err   error
 
-	byteCount float64
-	estimated time.Time
-	startTime time.Time
-	elapsed   time.Duration
-	done      bool
+	byteCount      float64
+	estimatedTotal float64
+	startTime      time.Time
+	elapsed        time.Duration
+	done           bool
 }
 
 type Model struct {
@@ -218,20 +221,40 @@ func downloadSpeedMBs(bytes float64, elapsed time.Duration) float64 {
 	return kilobytesPerSecond
 }
 
-func progressMsg(total float64, elapsed time.Duration) string {
+// TODO: finish progress view
+//  ⣾ 2958519273 · xqc
+//    45% · 267.9 MB / ~595 MB · 5.2 MB/s · 0:51 · 1:02 left
+
+//  ⣾ xqc · clip
+//    80% · 12.1 / 15.2 MB · 4.8 MB/s · 0:03
+
+//  ⣾ xqc · ● LIVE
+//    1.2 GB · 3.1 MB/s · 1:05:22
+
+//  ✅ 2958519273 · ohnepixel
+//    595.2 MB in 1:53 · 5.3 MB/s
+
+//  ❌ 2958519274 · ohnepixel
+//    file already exists: videos/ohnepixel/vods/...
+
+func progressMsg(estimatedTotal, total float64, elapsed time.Duration) string {
 	totalConverted := total
 	i := 0
-	for totalConverted >= 1024 && i < len(sizeUnits)-1 {
-		totalConverted /= 1024
+	for totalConverted >= 1000 && i < len(sizeUnits)-1 {
+		totalConverted /= 1000
 		i++
 	}
-	return fmt.Sprintf(
-		"%.2f %s . %.2f MB/s . %s",
-		totalConverted,
-		sizeUnits[i],
-		downloadSpeedMBs(total, elapsed),
-		elapsed.Round(time.Millisecond),
-	)
+	prefix := ""
+	if estimatedTotal == 0 {
+		prefix += redForegroundStyle.Render("● LIVE")
+	} else {
+		// progress percentile
+	}
+	totalsize := strconv.FormatFloat(totalConverted, 'f', 2, 64) + " " + sizeUnits[i]
+	speedmbs := strconv.FormatFloat(downloadSpeedMBs(total, elapsed), 'f', 2, 64) + " " + "MB/s"
+	elapsedf := elapsed.Round(time.Millisecond).String()
+	s := []string{totalsize, speedmbs, elapsedf}
+	return prefix + mutedStyle.Render(progressSep, strings.Join(s, progressSep))
 }
 
 func (m Model) displayUnit(u *Unit) string {
@@ -241,32 +264,15 @@ func (m Model) displayUnit(u *Unit) string {
 
 	label := m.spinner.Style.Render(u.Label)
 
-	var str strings.Builder
-	if u.Err != nil {
-		str.WriteString("❌ ")
-		str.WriteString(label)
-		str.WriteString("\n")
-		str.WriteString(mutedStyle.PaddingLeft(3).Render(u.Err.Error()))
-		str.WriteString("\n")
-		return str.String()
+	var icon, detail string
+	switch {
+	case u.Err != nil:
+		icon, detail = "❌ ", u.Err.Error()
+	case u.done:
+		icon, detail = "✅ ", progressMsg(u.estimatedTotal, u.byteCount, u.elapsed)
+	default:
+		icon, detail = " "+m.spinner.View(), progressMsg(u.estimatedTotal, u.byteCount, u.elapsed)
 	}
 
-	progress := progressMsg(u.byteCount, u.elapsed)
-
-	if u.done {
-		str.WriteString("✅ ")
-		str.WriteString(label)
-		str.WriteString("\n")
-		str.WriteString(mutedStyle.PaddingLeft(3).Render(progress))
-		str.WriteString("\n")
-	} else {
-		str.WriteString(" ")
-		str.WriteString(m.spinner.View())
-		str.WriteString(label)
-		str.WriteString("\n")
-		str.WriteString(mutedStyle.PaddingLeft(3).Render(progress))
-		str.WriteString("\n")
-	}
-
-	return str.String()
+	return icon + label + "\n" + progressStyle.Render(detail) + "\n"
 }

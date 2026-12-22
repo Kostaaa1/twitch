@@ -61,6 +61,9 @@ func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *mediaSour
 		return nil, err
 	}
 
+	// TODO:
+	// filenames with '/' are getting split into directories
+	// [RERUN] 24/7 clips until I'm back 💃 | have fun
 	filename, err := dl.unitFilenameFromTemplate(ctx, u)
 	if err != nil {
 		return nil, err
