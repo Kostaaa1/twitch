@@ -6,3 +6,5 @@ videos
 *.mp3
 *.ts
 ./twitch
+DS_Store
+.DS_Store
