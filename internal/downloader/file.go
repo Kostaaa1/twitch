@@ -55,13 +55,6 @@ func unitFileExt(u *unit.Unit, src *mediaSource) (string, error) {
 	}
 }
 
-// TODO: add resumable files
-// 1. add extension .part initially
-// 2. create .json file per unit which will hold metadata that will allow us to resume from previous segment
-// 2. write to it, on every copy/write, update json first, then write to the .part file
-// 3. when done: delete json -> rename file (strip .part) and thats it.
-// When to do FSYNC? since we open file and can write stream for 48 hours straight, does this mean that we can run out of RAM?
-// fsync is needed to dump the actuall data to the disk, does Write and Copy run fsync?
 func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *mediaSource) (*os.File, error) {
 	ext, err := unitFileExt(u, src)
 	if err != nil {
@@ -87,6 +80,10 @@ func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *mediaSour
 	flags |= os.O_EXCL
 	// if dl.disabledOverwrite {
 	// }
+
+	if u.Kind == unit.KindClip || u.Kind == unit.KindVOD {
+		path = path + ".part"
+	}
 
 	f, err := os.OpenFile(path, flags, 0644)
 	if errors.Is(err, fs.ErrExist) {

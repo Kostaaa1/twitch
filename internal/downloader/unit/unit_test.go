@@ -28,7 +28,7 @@ func TestUnits(t *testing.T) {
 			expectedQuality: Quality1080p60,
 		},
 		{
-			input:          "https://www.twitch.tv/mizkif/clip/BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc?filter=clips&range=7d&sort=time",
+			input:          "https://www.twitch.tv/ohnepixel/clip/Bombast:64icAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc?filter=clips&range=7d&sort=time",
 			expectedTarget: "BombasticAgitatedGazelleCoolStoryBob-6eoUuzyD75YH7Ycc",
 			expectedKind:   KindClip,
 		},

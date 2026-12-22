@@ -164,16 +164,16 @@ func ParseUnits(pu ParseUnit) ([]*unit.Unit, []*kick.Unit, []*spinner.Unit, erro
 		switch classifyInput(input) {
 		case inputUnitsFile:
 			// TODO: experiment with file input at the end
-			// inputUnits, err := parseUnitsFile(input)
-			// if err != nil {
-			// 	return nil, nil, nil, err
-			// }
-			// for _, unit := range inputUnits {
-			// 	if unit.Output == "" {
-			// 		unit.Output = pu.DirPath
-			// 	}
-			// 	handleUnitInput(&spinnerUnits, &units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output)
-			// }
+			inputUnits, err := parseUnitsFile(input)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			for _, unit := range inputUnits {
+				if unit.Output == "" {
+					unit.Output = pu.Path
+				}
+				handleUnitInput(&spinnerUnits, &units, unit.Input, unit.Quality, unit.Start, unit.End, unit.Output, "")
+			}
 		case inputOther, inputURL:
 			handleUnitInput(&spinnerUnits, &units, input, pu.Quality, pu.Start, pu.End, pu.Path, pu.Output)
 		}

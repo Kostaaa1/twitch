@@ -37,12 +37,12 @@ func NewBrowserTransport(base http.RoundTripper, opts ...func(*BrowserTransport)
 
 func (t *BrowserTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.mimicBrowser {
-		req := req.Clone(req.Context())
+		req = req.Clone(req.Context())
 		req.Header.Set("Origin", "https://www.twitch.tv")
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 		req.Header.Set("Referer", "https://www.twitch.tv/")
 		req.Header.Set("Accept", "*/*")
-		req.Header.Set("Accept_language", "en-US")
+		req.Header.Set("Accept-Language", "en-US")
 		// req.Header.Set("X-Device-Id", t.deviceID)
 		// req.Header.Set("Client-Session-ID", "")
 		// req.Header.Set("Client-Version", "")

@@ -27,7 +27,7 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-var (
+type downloaderFlags struct {
 	threads    int
 	path       string
 	output     string
@@ -41,7 +41,9 @@ var (
 	limitVideos, limitClips      int
 	sortVideosBy, filterVideosBy string
 	filterClipsBy                string
-)
+}
+
+var flag downloaderFlags
 
 func runTwitchBatchDownload(
 	ctx context.Context,
@@ -145,15 +147,15 @@ func collectChannelUnits(
 	gqlClient *gql.Client,
 	args *[]string,
 ) error {
-	for _, channel := range channels {
-		if limitVideos > 0 {
+	for _, channel := range flag.channels {
+		if flag.limitVideos > 0 {
 			data, err := gqlClient.FilterableVideoTowerVideos(
 				ctx,
 				gql.FilterableVideoTowerArgs{
-					Limit:           limitVideos,
+					Limit:           flag.limitVideos,
 					Channel:         channel,
-					BroadcasterType: gql.VideoBroadcastKind(filterVideosBy),
-					VideoSort:       gql.VideoSort(sortVideosBy),
+					BroadcasterType: gql.VideoBroadcastKind(flag.filterVideosBy),
+					VideoSort:       gql.VideoSort(flag.sortVideosBy),
 				})
 			if err != nil {
 				return err
@@ -163,11 +165,11 @@ func collectChannelUnits(
 			}
 		}
 
-		if limitClips > 0 {
+		if flag.limitClips > 0 {
 			data, err := gqlClient.ClipsCardsUser(ctx, gql.ClipsCardsUserArgs{
 				Channel: channel,
-				Limit:   limitClips,
-				Filter:  gql.CriteriaFilter(filterClipsBy),
+				Limit:   flag.limitClips,
+				Filter:  gql.CriteriaFilter(flag.filterClipsBy),
 			})
 			if err != nil {
 				return err
@@ -193,19 +195,17 @@ func runProcess(
 
 	parseUnit := cli.ParseUnit{
 		Inputs:  args,
-		Quality: quality,
-		Start:   start,
-		End:     end,
-		Path:    path,
-		Output:  output,
+		Quality: flag.quality,
+		Start:   flag.start,
+		End:     flag.end,
+		Path:    flag.path,
+		Output:  flag.output,
 	}
 
 	gqlClient := gql.New(httpClient)
 
-	if len(channels) > 0 {
-		if err := collectChannelUnits(ctx, gqlClient, &parseUnit.Inputs); err != nil {
-			return err
-		}
+	if err := collectChannelUnits(ctx, gqlClient, &parseUnit.Inputs); err != nil {
+		return err
 	}
 
 	twitchUnits, _, spinnerUnits, err := cli.ParseUnits(parseUnit)
@@ -217,24 +217,16 @@ func runProcess(
 		gqlClient,
 		httpClient,
 		downloader.WithFilenameTemplates(template),
-		downloader.WithLogger(l),
+		// downloader.WithLogger(l),
 	)
 
+	var spin *spinner.Model
 	mainGroup, ctx := errgroup.WithContext(ctx)
 
-	var spin *spinner.Model
-	if verbose > 0 {
-		for _, u := range spinnerUnits {
-			if u.Err != nil {
-				l.Error("invalid input", "input", u.ID, "error", u.Err)
-			}
-		}
-	}
-	if cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
+	// output is set to stdout
+	// stdout needs to be available only for video bytes. spinner and log would corrupt the video
+	if flag.output != "-" && cfg.Downloader.Spinner.Enabled && len(spinnerUnits) > 0 {
 		spin = spinner.New(spinnerUnits)
-	}
-
-	if spin != nil {
 		twitchDl.SetProgressNotifier(func(p downloader.Progress) {
 			spin.SendProgress(p.ID, p.Label, p.Bytes)
 		})
@@ -248,7 +240,7 @@ func runProcess(
 		mainGroup.Go(func() error {
 			downloadGroup, ctx := errgroup.WithContext(ctx)
 			downloadGroup.Go(func() error {
-				if watch {
+				if flag.watch {
 					return runTwitchEventSub(ctx, &cfg.OAuthCreds, twitchDl, twitchUnits)
 				}
 				return runTwitchBatchDownload(ctx, twitchDl, spin, twitchUnits)
@@ -261,21 +253,22 @@ func runProcess(
 	return mainGroup.Wait()
 }
 
-func getLogger() (*slog.Logger, error) {
+func getLogger() (*slog.Logger, *os.File, error) {
+	var f *os.File
 	l := slog.New(slog.DiscardHandler)
-	if verbose > 0 {
+	if flag.verbose > 0 {
 		logW := os.Stderr
-		if logFile {
-			f, err := config.OpenFileLogger()
+		if flag.logFile {
+			var err error
+			f, err = config.OpenFileLogger()
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			defer f.Close()
 			logW = f
 		}
-		l = logger.New(logW, verbose)
+		l = logger.New(logW, flag.verbose)
 	}
-	return l, nil
+	return l, f, nil
 }
 
 func getFilenameTemplates(cfg config.Config) *downloader.FilenameTemplate {
@@ -291,10 +284,10 @@ func getFilenameTemplates(cfg config.Config) *downloader.FilenameTemplate {
 			templates.Video = cfg.Downloader.NamingTemplates.Video
 		}
 	}
-	if output != "" && output != "-" {
-		templates.Clip = output
-		templates.Video = output
-		templates.Stream = output
+	if flag.output != "" && flag.output != "-" {
+		templates.Clip = flag.output
+		templates.Video = flag.output
+		templates.Stream = flag.output
 	}
 	return templates
 }
@@ -305,21 +298,18 @@ func runDownloadCmd(args []string) error {
 		return err
 	}
 
-	// TODO: avoid saving when not changed
-	// defer func() {
-	// if err := config.Save(cfg); err != nil {
-	// 	log.Fatal(err)
-	// }
-	// }()
-
-	l, err := getLogger()
+	l, f, err := getLogger()
 	if err != nil {
 		return err
 	}
-
-	if path == "" {
-		path = cfg.Downloader.Path
+	if f != nil {
+		defer f.Close()
 	}
+
+	if flag.path == "" {
+		flag.path = cfg.Downloader.Path
+	}
+
 	templates := getFilenameTemplates(*cfg)
 
 	httpClient := &http.Client{
@@ -335,8 +325,19 @@ func runDownloadCmd(args []string) error {
 
 var cmd = &cobra.Command{
 	Use:   "download",
-	Short: "download twitch media [livestreams, videos, clips]",
-	Long:  ``,
+	Short: "Download Twitch livestreams, VODs and clips",
+	Long: `Download Twitch livestreams, VODs and clips.
+
+Inputs can be channel names, VOD IDs, clip slugs, twitch.tv URLs, or usher and
+media playlist (.m3u8) URLs. Several inputs are downloaded at the same time.
+
+Files are saved in --path, named by the templates from config, or by --output.
+If the requested quality isn't available, the next lower one is used.`,
+	Example: `  twitch download ohnepixel
+  twitch download 2958519273 -q 720p60 -s 1h -e 1h30m
+  twitch download https://www.twitch.tv/xqc/clip/<slug>
+  twitch download --channels=ohnepixel --limit-videos=5 --limit-clips=10
+  twitch download 2958519273 -o - | mpv -`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := runDownloadCmd(args); err != nil {
 			log.Fatal(err)
@@ -346,26 +347,23 @@ var cmd = &cobra.Command{
 
 func init() {
 	flagset := cmd.PersistentFlags()
-	flagset.StringVarP(&path, "path", "p", "", "`directory` to save downloads in (default: path from config)")
-	flagset.StringVarP(&output, "output", "o", "", "filename `template`, relative to --path, or '-' to write media to stdout (default: templates from config)\n"+
+	flagset.StringVarP(&flag.path, "path", "p", "", "`directory` to save downloads in (default: path from config)")
+	flagset.StringVarP(&flag.output, "output", "o", "", "filename `template`, relative to --path, or '-' to write media to stdout (default: templates from config)\n"+
 		"placeholders: {channel} {title} {id} {quality} {date} {time} {current_date} {clipper} {stream_id}\n"+
 		"file extension is added automatically, example: \"{channel}/{date}_{title}\"")
-	flagset.StringVarP(&quality, "quality", "q", "", "quality for units")
-	flagset.DurationVarP(&start, "start", "s", 0, "start timestamp for VOD units (default: 0)")
-	flagset.DurationVarP(&end, "end", "e", 0, "end timestamp for VOD units (default: 0)")
-	flagset.BoolVarP(&watch, "watch", "w", false, "watch Twitch channels and automatically start recording when livestreams go online; can be used as a background process")
-	flagset.CountVarP(&verbose, "v", "v", "print logs to stderr instead of showing the spinner")
-	flagset.BoolVar(&logFile, "log-file", false, "store logs in a file: useful for debugging and tracking http requests")
-	flagset.IntVarP(&threads, "threads", "t", 0, "")
-	// flagset.StringVar(&resumeDownload, "", "w", false, "")
+	flagset.StringVarP(&flag.quality, "quality", "q", "", "quality for units")
+	flagset.DurationVarP(&flag.start, "start", "s", 0, "start timestamp for VOD units (default: 0)")
+	flagset.DurationVarP(&flag.end, "end", "e", 0, "end timestamp for VOD units (default: 0)")
+	flagset.BoolVarP(&flag.watch, "watch", "w", false, "watch Twitch channels and automatically start recording when livestreams go online; can be used as a background process")
+	flagset.CountVarP(&flag.verbose, "v", "v", "print logs to stderr instead of showing the spinner")
+	flagset.BoolVar(&flag.logFile, "log-file", false, "store logs in a file: useful for debugging and tracking http requests")
+	flagset.IntVarP(&flag.threads, "threads", "t", 0, "")
 	// flagset.StringVar(&resume_download, "resume", false, "first check selected output dir,")
-	// new flags: per channel download
-	// ./twitch download --channels=channelname_1.channelnme_2 --limit-clips=20 --filter-clips-by=all --limit-videos
-	flagset.StringSliceVar(&channels, "channels", []string{}, "channels")
-	flagset.IntVar(&limitClips, "limit-clips", 0, "limit number of clips for specified channel: default 0, max 100")
-	flagset.IntVar(&limitVideos, "limit-videos", 0, "limit number of videos for specified channel: default 0, max 100")
-	flagset.StringVar(&filterClipsBy, "filter-clips-by", "", "filter clips by: last_day, last_week, last_month, all_time. default is 'last_day'")
-	flagset.StringVar(&sortVideosBy, "sort-videos-by", "", "sort videos by: time, views. default is 'time'")
-	flagset.StringVar(&filterVideosBy, "filter-videos-by", "", "filter videos by: archive (past broadcasts), highlight, upload. default is 'archive'")
+	flagset.StringSliceVar(&flag.channels, "channels", []string{}, "download from these channels, comma-separated (use with --limit-videos and --limit-clips)")
+	flagset.IntVar(&flag.limitClips, "limit-clips", 0, "limit number of clips for specified channel: default 0, max 100")
+	flagset.IntVar(&flag.limitVideos, "limit-videos", 0, "limit number of videos for specified channel: default 0, max 100")
+	flagset.StringVar(&flag.filterClipsBy, "filter-clips-by", "", "filter clips by: last_day, last_week, last_month, all_time. default is 'last_day'")
+	flagset.StringVar(&flag.sortVideosBy, "sort-videos-by", "", "sort videos by: time, views. default is 'time'")
+	flagset.StringVar(&flag.filterVideosBy, "filter-videos-by", "", "filter videos by: archive (past broadcasts), highlight, upload. default is 'archive'")
 	rootCmd.AddCommand(cmd)
 }

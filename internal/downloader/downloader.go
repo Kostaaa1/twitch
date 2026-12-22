@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/Kostaaa1/twitch/internal/downloader/unit"
@@ -95,6 +97,7 @@ func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
 	log := dl.unitLogger(u)
 	startTime := time.Now()
 	log.Info("download started", "quality", u.Quality.String(), "start", u.Start.String(), "end", u.End.String())
+
 	defer func() {
 		elapsed := time.Since(startTime).Round(time.Millisecond).String()
 		switch {
@@ -117,7 +120,12 @@ func (dl *Downloader) Download(ctx context.Context, u *unit.Unit) (err error) {
 		if err != nil {
 			return err
 		}
-		defer f.Close()
+		defer func() {
+			f.Close()
+			if err := os.Rename(f.Name(), strings.TrimSuffix(f.Name(), ".part")); err != nil {
+				log.Error("failed to rename the file", "filename", f.Name(), "error", err)
+			}
+		}()
 		u.SetWriter(f)
 		log.Info("output file opened", "path", f.Name())
 	} else {
