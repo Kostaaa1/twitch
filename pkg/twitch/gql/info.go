@@ -32,7 +32,16 @@ const mediaInfoQuery = `query MediaInfo_Template($vodID: ID, $slug: ID!, $login:
 	}
 }`
 
-func (tw *Client) MediaInfo(ctx context.Context, id string, kind MediaKind) (*MediaInfo, error) {
+type MediaInfoInput struct {
+	VodID       string
+	ChannelName string
+	ClipSlug    string
+	Kind        MediaKind
+}
+
+func (tw *Client) MediaInfo(ctx context.Context, input MediaInfoInput) (*MediaInfo, error) {
+	kind := input.Kind
+
 	if kind != KindVideo && kind != KindClip && kind != KindStream {
 		return nil, fmt.Errorf("media info: unknown kind %q", kind)
 	}
@@ -42,11 +51,11 @@ func (tw *Client) MediaInfo(ctx context.Context, id string, kind MediaKind) (*Me
 		Query:         mediaInfoQuery,
 		Variables: map[string]any{
 			"isVod":  kind == KindVideo,
-			"vodID":  id,
+			"vodID":  input.VodID,
 			"isClip": kind == KindClip,
-			"slug":   id,
+			"slug":   input.ClipSlug,
 			"isLive": kind == KindStream,
-			"login":  id,
+			"login":  input.ChannelName,
 		},
 	}
 
@@ -77,7 +86,7 @@ func (tw *Client) MediaInfo(ctx context.Context, id string, kind MediaKind) (*Me
 
 	case data.User != nil:
 		if data.User.Stream == nil {
-			return nil, fmt.Errorf("channel %s is not live", id)
+			return nil, fmt.Errorf("channel name %s is not live or does not exist", input.ChannelName)
 		}
 		info.Channel = data.User.Login
 		info.CreatedAt = data.User.Stream.CreatedAt
@@ -86,8 +95,6 @@ func (tw *Client) MediaInfo(ctx context.Context, id string, kind MediaKind) (*Me
 			info.Title = data.User.BroadcastSettings.Title
 		}
 
-	default:
-		return nil, fmt.Errorf("%s %s not found", kind, id)
 	}
 
 	return &info, nil

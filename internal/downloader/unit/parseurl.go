@@ -10,10 +10,19 @@ import (
 )
 
 func parseTwitchURL(u *Unit, url *url.URL) error {
-	if !strings.Contains(url.Hostname(), "twitch.tv") {
-		return errors.New("'twitch.tv' missing from the URL")
+	pathparts := strings.Split(strings.Trim(url.Path, "/"), "/")
+	if len(pathparts) == 0 {
+		return errors.New("")
 	}
-	u.Target = path.Base(url.Path)
+
+	if len(pathparts) == 3 {
+		u.Target.ChannelName = pathparts[0]
+	}
+
+	if ok := u.detectKind(path.Base(url.Path)); !ok {
+		return errors.New("failed to discover kind")
+	}
+
 	if u.Start == 0 {
 		if t := url.Query().Get("t"); t != "" {
 			s, err := time.ParseDuration(t)
@@ -23,39 +32,39 @@ func parseTwitchURL(u *Unit, url *url.URL) error {
 			u.Start = s
 		}
 	}
+
 	return nil
 }
 
 func parseUsherURL(u *Unit, url *url.URL) error {
-	urlstr := url.String()
 	ext := path.Ext(url.Path)
-	path := url.Path
+	urlpath := url.Path
 
 	if ext != "" && ext != ".m3u8" {
-		return fmt.Errorf("invalid usher URL: expected a .m3u8 playlist: %s", path)
+		return fmt.Errorf("invalid usher URL: expected a .m3u8 playlist: %s", urlpath)
 	}
 
-	pp := strings.Split(strings.Trim(path, "/"), "/")
+	pp := strings.Split(strings.Trim(urlpath, "/"), "/")
 	if len(pp) < 2 {
-		return fmt.Errorf("invalid usher URL: path too short: %s", path)
+		return fmt.Errorf("invalid usher URL: path too short: %s", urlpath)
 	}
 
-	value := strings.TrimSuffix(pp[len(pp)-1], ".m3u8")
-	if len(value) == 0 {
-		return fmt.Errorf("invalid usher URL: missing VOD ID or channel name: %s", path)
+	filename := strings.TrimSuffix(path.Base(urlpath), ext)
+	if len(filename) == 0 {
+		return fmt.Errorf("invalid usher URL: missing VOD ID or channel name: %s", urlpath)
 	}
 
 	switch pp[0] {
 	case "api":
-		u.Target = value
 		u.Kind = KindLivestream
-		u.MasterPlaylistURL = urlstr
+		u.Target.ChannelName = filename
+		u.Target.MasterPlaylist = url.String()
 	case "vod":
-		u.Target = value
 		u.Kind = KindVOD
-		u.MasterPlaylistURL = urlstr
+		u.Target.VodID = filename
+		u.Target.MasterPlaylist = url.String()
 	default:
-		return fmt.Errorf("invalid usher URL: expected /vod/... or /api/.../hls/..., got: %s", path)
+		return fmt.Errorf("invalid usher URL: expected /vod/... or /api/.../hls/..., got: %s", urlpath)
 	}
 
 	return nil
@@ -63,32 +72,49 @@ func parseUsherURL(u *Unit, url *url.URL) error {
 
 func parseMediaPlaylistURL(u *Unit, url *url.URL) error {
 	ext := path.Ext(url.Path)
-	path, host := url.Path, url.Host
+	base := path.Base(url.Path)
+	urlpath, host := url.Path, url.Host
 
 	if ext != "" && ext != ".m3u8" {
-		return fmt.Errorf("invalid playlist URL: expected a .m3u8 playlist: %s", path)
+		return fmt.Errorf("invalid playlist URL: expected a .m3u8 playlist: %s", urlpath)
 	}
 
 	switch {
-	case strings.HasSuffix(host, ".playlist.ttvnw.net"):
-		u.MediaPlaylistURL = url.String()
+	case strings.HasSuffix(host, ".ttvnw.net"):
+		u.Target.MediaPlaylist = url.String()
 		u.Kind = KindLivestream
 	case strings.HasSuffix(host, ".cloudfront.net"):
-		pp := strings.Split(strings.Trim(path, "/"), "/")
-		if len(pp) < 2 {
+		urlpathparts := strings.Split(strings.Trim(urlpath, "/"), "/")
+		if len(urlpathparts) < 2 {
 			return errors.New("")
 		}
 
-		dataparts := strings.Split(pp[0], "_")
-		if len(dataparts) < 2 {
-			return errors.New("")
+		if strings.HasPrefix(base, "highlight-") {
+			u.Target.VodID = strings.TrimSuffix(strings.TrimPrefix(base, "highlight-"), ext)
 		}
 
-		u.Target = dataparts[1]
-		u.MediaPlaylistURL = url.String()
+		switch len(urlpathparts) {
+		case 3:
+			folderParts := strings.Split(urlpathparts[0], "_")
+			if len(folderParts) < 2 {
+				return errors.New("")
+			}
+			u.Target.ChannelName = folderParts[1]
+		case 4:
+			folderParts := strings.Split(urlpathparts[1], "_")
+			if len(folderParts) < 2 {
+				return errors.New("")
+			}
+			u.Target.ChannelName = folderParts[0]
+		case 5:
+			u.Target.ChannelName = urlpathparts[0]
+			u.Target.VodID = urlpathparts[1]
+		}
+
+		u.Target.MediaPlaylist = url.String()
 		u.Kind = KindVOD
 	default:
-		return fmt.Errorf("unsupported URL host: %s (expected twitch.tv, usher.ttvnw.net, *.playlist.ttvnw.net or *.cloudfront.net)", url.Host)
+		return fmt.Errorf("unsupported URL host: %s (expected twitch.tv, usher.ttvnw.net, *.ttvnw.net or *.cloudfront.net)", url.Host)
 	}
 
 	return nil
@@ -96,10 +122,18 @@ func parseMediaPlaylistURL(u *Unit, url *url.URL) error {
 
 func (u *Unit) parseURL(url *url.URL) error {
 	host := url.Host
+	// ext := path.Ext(url.Path)
+	// base := path.Base(url.Path)
+	// urlpath, host := url.Path, url.Host
+
+	// if ext != "" && ext != ".m3u8" {
+	// 	return fmt.Errorf("invalid playlist URL: expected a .m3u8 playlist: %s", urlpath)
+	// }
+
 	switch {
-	case host == "twitch.tv" || strings.HasSuffix(host, "twitch.tv"):
+	case strings.HasSuffix(host, "twitch.tv"):
 		return parseTwitchURL(u, url)
-	case host == "usher.ttvnw.net" || strings.HasSuffix(host, "usher.ttvnw.net"):
+	case strings.HasSuffix(host, "usher.ttvnw.net"):
 		return parseUsherURL(u, url)
 	default:
 		return parseMediaPlaylistURL(u, url)

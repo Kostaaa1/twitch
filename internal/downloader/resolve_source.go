@@ -18,32 +18,35 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 
 	switch u.Kind {
 	case unit.KindClip:
-		clipSrc, err := dl.ClipSourceURL(ctx, u.Target, u.Quality)
+		clipSrc, err := dl.ClipSourceURL(ctx, u.Target.ClipSlug, u.Quality)
 		if err != nil {
 			return nil, err
 		}
 		src.ClipSourceURL = clipSrc
 
 	case unit.KindLivestream:
-		if u.MediaPlaylistURL == "" {
-			masterURL := u.MasterPlaylistURL
-			if u.MasterPlaylistURL == "" {
+		if u.Target.MediaPlaylist == "" {
+			channel := u.Target.ChannelName
+
+			if u.Target.MasterPlaylist == "" {
 				var err error
-				masterURL, err = dl.usher.StreamMasterURL(ctx, u.Target)
+				u.Target.MasterPlaylist, err = dl.usher.StreamMasterURL(ctx, channel)
 				if err != nil {
 					return nil, err
 				}
 			}
-			master, err := dl.usher.StreamMasterPlaylist(ctx, u.Target, masterURL)
+
+			master, err := dl.usher.StreamMasterPlaylist(ctx, channel, u.Target.MasterPlaylist)
 			if err != nil {
 				return nil, err
 			}
+
 			variant, err := master.VariantPlaylistByQuality(u.Quality)
 			if err != nil {
 				return nil, err
 			}
 
-			u.MediaPlaylistURL = variant.SourceURL
+			u.Target.MediaPlaylist = variant.SourceURL
 			u.SelectedQuality = variant.StableVariantID
 
 			dl.unitLogger(u).Info(
@@ -55,22 +58,23 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 			)
 		}
 
-		media, err := dl.fetchMediaPlaylist(ctx, u.MediaPlaylistURL)
+		media, err := dl.fetchMediaPlaylist(ctx, u.Target.MediaPlaylist)
 		if err != nil {
 			return nil, err
 		}
 		src.StreamMediaList = media
 	case unit.KindVOD:
-		if u.MediaPlaylistURL == "" {
-			if u.MasterPlaylistURL == "" {
-				masterURL, err := dl.usher.VideoMasterURL(ctx, u.Target)
+		vodID := u.Target.VodID
+		if u.Target.MediaPlaylist == "" {
+			if u.Target.MasterPlaylist == "" {
+				masterURL, err := dl.usher.VideoMasterURL(ctx, vodID)
 				if err != nil {
 					return nil, err
 				}
-				u.MasterPlaylistURL = masterURL
+				u.Target.MasterPlaylist = masterURL
 			}
 
-			master, err := dl.usher.MasterPlaylistVideo(ctx, u.Target, u.MasterPlaylistURL)
+			master, err := dl.usher.MasterPlaylistVideo(ctx, vodID, u.Target.MasterPlaylist)
 			if err != nil {
 				return nil, err
 			}
@@ -79,7 +83,8 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 			if err != nil {
 				return nil, err
 			}
-			u.MediaPlaylistURL = variant.SourceURL
+
+			u.Target.MediaPlaylist = variant.SourceURL
 			u.SelectedQuality = variant.StableVariantID
 
 			dl.unitLogger(u).Info(
@@ -91,7 +96,7 @@ func (dl *Downloader) resolveMediaSource(ctx context.Context, u *unit.Unit) (*me
 			)
 		}
 
-		media, err := dl.fetchMediaPlaylist(ctx, u.MediaPlaylistURL)
+		media, err := dl.fetchMediaPlaylist(ctx, u.Target.MediaPlaylist)
 		if err != nil {
 			return nil, err
 		}

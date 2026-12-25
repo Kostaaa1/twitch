@@ -17,7 +17,13 @@ import (
 )
 
 func (dl *Downloader) unitFilenameFromTemplate(ctx context.Context, u *unit.Unit) (string, error) {
-	info, err := dl.gql.MediaInfo(ctx, u.Target, gql.MediaKind(u.Kind.String()))
+	input := gql.MediaInfoInput{
+		Kind:        gql.MediaKind(u.Kind.String()),
+		ChannelName: u.Target.ChannelName,
+		VodID:       u.Target.VodID,
+		ClipSlug:    u.Target.ClipSlug,
+	}
+	info, err := dl.gql.MediaInfo(ctx, input)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch media info needed for filename: %v", err)
 	}
@@ -80,8 +86,8 @@ func (dl *Downloader) openFile(ctx context.Context, u *unit.Unit, src *mediaSour
 
 	flags := os.O_WRONLY
 	flags |= os.O_CREATE
-	flags |= os.O_EXCL
 	// if dl.disabledOverwrite {
+	flags |= os.O_EXCL
 	// }
 
 	if u.Kind == unit.KindClip || u.Kind == unit.KindVOD {

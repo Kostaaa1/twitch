@@ -10,15 +10,17 @@ import (
 )
 
 const (
-	defaultClipTemplate   = "{channel}/clips/{date}_{slug}_{quality}"
-	defaultVODTemplate    = "{channel}/vods/{date}_{id}_{quality}"
-	defaultStreamTemplate = "{channel}/streams/{current_date}_{title}_{quality}"
+	defaultClipTemplate     = "{channel}/clips/{date}_{slug}_{quality}"
+	defaultVODTemplate      = "{channel}/vods/{date}_{id}_{quality}"
+	defaultStreamTemplate   = "{channel}/streams/{current_date}_{title}_{quality}"
+	defaultPlaylistTemplate = "playlists/{current_date}"
 )
 
 type FilenameTemplate struct {
 	Video  string `json:"video"`
 	Clip   string `json:"clip"`
 	Stream string `json:"stream"`
+	// Playlist string `json:"playlist"`
 }
 
 func DefaultFilenameTemplates() *FilenameTemplate {
@@ -35,8 +37,10 @@ func (dl *Downloader) parse(u *unit.Unit, info *gql.MediaInfo, p string) string 
 		return info.Channel
 	case "title":
 		return info.Title
-	case "id", "slug", "target":
-		return u.Target
+	case "id":
+		return u.Target.VodID
+	case "slug":
+		return u.Target.ClipSlug
 	case "quality":
 		return u.SelectedQuality
 	case "date":
@@ -67,12 +71,11 @@ func (dl *Downloader) unitTemplate(kind unit.MediaKind) string {
 	}
 }
 
+// TODO: return error if bracket hasnt closed
 func (dl *Downloader) ParseFilenameTemplate(u *unit.Unit, info *gql.MediaInfo) (string, error) {
 	template := dl.unitTemplate(u.Kind)
-
 	parts := strings.Split(template, string(filepath.Separator))
 	out := make([]string, 0)
-
 	curlyOpenedID := -1
 
 	for _, part := range parts {

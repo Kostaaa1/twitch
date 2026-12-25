@@ -83,7 +83,7 @@ func runTwitchEventSub(
 			KeepaliveSeconds: 30,
 			OnNotification: func(msg eventsub.EventSubMessage) {
 				for _, unit := range units {
-					if msg.Payload.Event.BroadcasterUserLogin == unit.Target {
+					if msg.Payload.Event.BroadcasterUserLogin == unit.Target.ChannelName {
 						switch msg.Metadata.SubscriptionType {
 						case eventsub.StreamOnline:
 							// start downloading
@@ -113,7 +113,7 @@ func runTwitchEventSub(
 	// }
 
 	for _, unit := range units {
-		user, err := helix.Users().UserLogin(unit.Target).Run(ctx)
+		user, err := helix.Users().UserLogin(unit.Target.ChannelName).Run(ctx)
 		if err != nil {
 			return err
 		}
